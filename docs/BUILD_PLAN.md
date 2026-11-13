@@ -1549,12 +1549,12 @@ All WhatsApp tests pass, a real message arrives, a WhatsApp failure never breaks
 **Goal:** the clinic sees appointments in the Google Calendar it already uses.
 **Time:** 2–3 days · **Cost:** ₹0
 
-> **Decisions needed (Phase 7)**
-> 1. **If the doctor deletes a bot-made event in Calendar:** SQLite is the source of truth, so the appointment is **not** cancelled automatically. Log a warning and show it on the dashboard (recommended), or treat it as a cancellation.
-> 2. **How fresh busy-times must be:** a background refresh every 2–5 min (recommended), or a live Google API call on every `check_slots`.
+> **Decisions (Phase 7), settled 2026-11-14 — recommended option on both, see `docs/architecture.md`**
+> 1. **If the doctor deletes a bot-made event in Calendar:** SQLite stays the source of truth; the appointment is **not** cancelled automatically. Log a warning and show it on the dashboard.
+> 2. **How fresh busy-times must be:** a background refresh every 2–5 min, read from a cache by `get_free_slots()`/`book()` — never a live Google API call inside `check_slots`.
 
 ### Tasks
-- [ ] 7.1 Service account and shared calendar: **already done in Phase 0.4**. Only verify that the credentials still work.
+- [x] 7.1 Service account and shared calendar: **already done in Phase 0.4**. Only verify that the credentials still work. **Verified 2026-11-14**: reached the shared calendar (`xxxr982@gmail.com`, tz `Asia/Kolkata`) and listed events with a live read-only call. Note: `GOOGLE_SERVICE_ACCOUNT_JSON` holds a **file path** to the key file, not inline JSON — `calendar_sync.py` (7.2) must load it with `Credentials.from_service_account_file`, not `from_service_account_info`.
 - [ ] 7.2 `calendar_sync.py`: create, update and delete an event for each appointment, storing `gcal_event_id` (new column, through the 6.0a migration). Sync jobs go through the **same outbox** as WhatsApp (6.0b).
 - [ ] 7.3 Respect manually blocked time ("Leave"):
   - A background job caches Calendar busy-times every few minutes.

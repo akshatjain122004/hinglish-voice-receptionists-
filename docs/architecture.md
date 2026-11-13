@@ -381,3 +381,17 @@ Design choices and discoveries worth remembering, added as phases progress.
   matched back to the row via `whatsapp_message_id` (stamped by `build_outbox_sender` on success,
   6.4/6.6). A row can be `status="sent"` with `delivery_status=None` forever if the webhook is never
   reachable — that's the current real state of this deploy, see 6.6's "still open" note above.
+
+## Phase 7
+
+- **Decisions needed (user, 2026-11-14): recommended option on both.**
+  - **A bot-made event deleted by hand in Google Calendar does not cancel the appointment.** SQLite
+    stays the source of truth (CLAUDE.md non-negotiable rule 2's spirit extended to Phase 7); the
+    sync layer logs a warning and surfaces it on the Phase 9 dashboard for the owner to notice and
+    act on, rather than silently cancelling a real booking because of what might be a Calendar-side
+    mistake or a doctor coincidentally clearing their calendar.
+  - **Busy-time freshness is a background cache refreshed every 2–5 min, not a live API call per
+    `check_slots`.** Keeps a slow external call out of the live voice turn (same reasoning as 6.0b's
+    outbox: side effects and slow I/O stay off the path a caller is waiting on) at the cost of up to
+    one refresh interval of staleness on manually blocked time — acceptable per 7.3's spec ("within
+    one refresh interval the bot no longer offers it").
