@@ -26,16 +26,23 @@ def _outbox_rows() -> list[NotificationOutbox]:
         return session.exec(select(NotificationOutbox)).all()
 
 
-def test_book_enqueues_exactly_one_pending_confirmation(db):
+def _by_channel(rows: list[NotificationOutbox], channel: str) -> list[NotificationOutbox]:
+    return [r for r in rows if r.channel == channel]
+
+
+def test_book_enqueues_exactly_one_pending_confirmation_per_channel(db):
     appt = booking.book("+919829012345", "Ravi", "cleaning", _dt(11, 0), now=NOW)
 
     rows = _outbox_rows()
-    assert len(rows) == 1
-    assert rows[0].kind == "confirmation"
-    assert rows[0].appointment_id == appt.id
-    assert rows[0].status == "pending"
-    assert rows[0].payload["patient_name"] == "Ravi"
-    assert rows[0].payload["service"] == "cleaning"
+    assert len(rows) == 2  # one WhatsApp row, one Calendar row (Phase 7)
+    whatsapp_row = _by_channel(rows, "whatsapp")[0]
+    calendar_row = _by_channel(rows, "calendar")[0]
+    for row in (whatsapp_row, calendar_row):
+        assert row.kind == "confirmation"
+        assert row.appointment_id == appt.id
+        assert row.status == "pending"
+        assert row.payload["patient_name"] == "Ravi"
+        assert row.payload["service"] == "cleaning"
 
 
 def test_double_booking_enqueues_nothing_extra(db):
@@ -45,23 +52,25 @@ def test_double_booking_enqueues_nothing_extra(db):
         booking.book("+919800000000", "Sita", "cleaning", start, now=NOW)
 
     rows = _outbox_rows()
-    assert len(rows) == 1  # only the first, successful booking
+    assert len(rows) == 2  # only the first, successful booking (one row/channel)
 
 
-def test_cancel_enqueues_a_cancellation(db):
+def test_cancel_enqueues_a_cancellation_per_channel(db):
     appt = booking.book("+919829012345", "Ravi", "cleaning", _dt(11, 0), now=NOW)
     booking.cancel(appt.id)
 
     rows = _outbox_rows()
-    assert [r.kind for r in rows] == ["confirmation", "cancellation"]
-    assert rows[1].appointment_id == appt.id
+    assert [r.kind for r in _by_channel(rows, "whatsapp")] == ["confirmation", "cancellation"]
+    assert [r.kind for r in _by_channel(rows, "calendar")] == ["confirmation", "cancellation"]
+    assert _by_channel(rows, "calendar")[1].appointment_id == appt.id
 
 
-def test_reschedule_enqueues_a_rescheduled_notification(db):
+def test_reschedule_enqueues_a_rescheduled_notification_per_channel(db):
     appt = booking.book("+919829012345", "Ravi", "cleaning", _dt(11, 0), now=NOW)
     new_start = _dt(12, 0)
     booking.reschedule(appt.id, new_start, now=NOW)
 
     rows = _outbox_rows()
-    assert [r.kind for r in rows] == ["confirmation", "rescheduled"]
-    assert rows[1].payload["service"] == "cleaning"
+    assert [r.kind for r in _by_channel(rows, "whatsapp")] == ["confirmation", "rescheduled"]
+    assert [r.kind for r in _by_channel(rows, "calendar")] == ["confirmation", "rescheduled"]
+    assert _by_channel(rows, "whatsapp")[1].payload["service"] == "cleaning"

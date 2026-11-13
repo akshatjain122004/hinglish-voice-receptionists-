@@ -24,25 +24,41 @@ MAX_ATTEMPTS = 3
 
 
 def enqueue(
-    session: Session, *, kind: str, appointment_id: int, payload: dict
+    session: Session,
+    *,
+    kind: str,
+    appointment_id: int,
+    payload: dict,
+    channel: str = "whatsapp",
 ) -> NotificationOutbox:
     row = NotificationOutbox(
-        kind=kind, appointment_id=appointment_id, payload_json=json.dumps(payload)
+        kind=kind,
+        channel=channel,
+        appointment_id=appointment_id,
+        payload_json=json.dumps(payload),
     )
     session.add(row)
     return row
 
 
 async def send_pending(
-    session: Session, sender: Callable[[NotificationOutbox], Awaitable[None]]
+    session: Session,
+    sender: Callable[[NotificationOutbox], Awaitable[None]],
+    *,
+    channel: str = "whatsapp",
 ) -> None:
-    """Try every `pending` row through `sender`. A row that keeps failing
-    stays `pending` (so the next call retries it) until it has used up
-    `MAX_ATTEMPTS`, at which point it's marked `failed` and left for manual
-    follow-up (surfaced on the Phase 9 dashboard). Async because the real
-    sender (`app.whatsapp.send_template`) is built on `httpx.AsyncClient`."""
+    """Try every `pending` row on `channel` through `sender`. A row that
+    keeps failing stays `pending` (so the next call retries it) until it has
+    used up `MAX_ATTEMPTS`, at which point it's marked `failed` and left for
+    manual follow-up (surfaced on the Phase 9 dashboard). Async because the
+    real WhatsApp sender (`app.whatsapp.send_template`) is built on
+    `httpx.AsyncClient` - the Calendar sender (Phase 7) is async too, so one
+    `sender(row)` call shape covers both channels. `channel` keeps each
+    sender seeing only its own rows, since both share this one table."""
     rows = session.exec(
-        select(NotificationOutbox).where(NotificationOutbox.status == "pending")
+        select(NotificationOutbox).where(
+            NotificationOutbox.status == "pending", NotificationOutbox.channel == channel
+        )
     ).all()
     for row in rows:
         row.attempts += 1

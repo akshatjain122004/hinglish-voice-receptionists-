@@ -395,3 +395,36 @@ Design choices and discoveries worth remembering, added as phases progress.
     outbox: side effects and slow I/O stay off the path a caller is waiting on) at the cost of up to
     one refresh interval of staleness on manually blocked time — acceptable per 7.3's spec ("within
     one refresh interval the bot no longer offers it").
+- **7.2: `NotificationOutbox` gets a `channel` column (`"whatsapp"` default, `"calendar"` new) rather
+  than a second table.** The plan's own words ("Sync jobs go through the same outbox as WhatsApp")
+  read literally would put Calendar rows in the exact same table with the exact same `kind` values —
+  but `send_pending`'s query (`status == "pending"`) has no channel concept at all, so one call would
+  hand a WhatsApp sender a Calendar row and vice versa. `channel` is the minimal fix: `enqueue()` and
+  `send_pending()` both gained a `channel: str = "whatsapp"` keyword-only param (default preserves
+  every existing call site unchanged), and `book()`/`cancel()`/`reschedule()` now each enqueue *two*
+  rows per action — one per channel — rather than one row serving both. The migration backfills
+  existing rows with `DEFAULT 'whatsapp'` in the `ALTER TABLE` itself (`app/migrations.py`), not a
+  separate `UPDATE`, specifically so a pre-Phase-7 row reads back as `"whatsapp"` and not `NULL` —
+  `NULL != "whatsapp"` would have made `send_pending(channel="whatsapp")` silently stop seeing it.
+- **7.2: `calendar_sync.build_outbox_sender` reads the live `Appointment` row, not the outbox row's
+  JSON payload.** `app.whatsapp`'s sender reads `row.payload` because every field it needs (patient
+  name, service, formatted date/time) is a point-in-time snapshot that's fine to send even if slightly
+  stale. Calendar sync is different: it needs `Appointment.gcal_event_id`, which doesn't exist in the
+  payload at all (it's written *by* this same sender, after a successful create) and *must* be current
+  — using a stale snapshot would mean never finding the event to update or delete. Loading the
+  `Appointment` by `row.appointment_id` sidesteps the whole question.
+- **7.2: a `kind` of `"confirmation"` or `"rescheduled"` both map to one `"upsert"` action, not two.**
+  create-if-absent / update-if-present on `Appointment.gcal_event_id` being `None` naturally covers
+  both — and it's also exactly the self-healing path for decision 1 above: `update_event` raising
+  `CalendarEventNotFoundError` (the doctor deleted it by hand) is handled by clearing `gcal_event_id`
+  and falling into the same "create" branch a first-time confirmation would take, logging a warning
+  first. One code path, not a special case bolted onto "update."
+- **Deliberately not wired into `app.server`'s scheduler yet.** `run_reminder_and_outbox_tick` builds
+  its WhatsApp sender from `get_settings()` every tick, and `tests/integration/test_reminder_tick.py`
+  calls that function directly — `respx.mock` safely intercepts the WhatsApp side because it's built on
+  `httpx`, but `googleapiclient` goes through `httplib2`/`urllib3`, which `respx` does not touch. Adding
+  a Calendar flush to that same tick would have made an *offline* test run a real, live call against
+  this dev machine's actual configured service account and calendar (verified working in 7.1) — a
+  direct violation of CLAUDE.md rule 6. Scheduling the calendar-channel flush is left for whichever
+  task actually wires up the 7.3 background job, so it can be reviewed together with that job's own
+  test isolation rather than retrofitted onto an existing, already-passing test.

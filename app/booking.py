@@ -169,12 +169,19 @@ def book(
             status="confirmed",
         )
         session.add(appointment)
-        session.flush()  # assigns appointment.id for the outbox row below
+        session.flush()  # assigns appointment.id for the outbox rows below
         outbox.enqueue(
             session,
             kind="confirmation",
             appointment_id=appointment.id,
             payload=notification_payload(appointment),
+        )
+        outbox.enqueue(
+            session,
+            kind="confirmation",
+            appointment_id=appointment.id,
+            payload=notification_payload(appointment),
+            channel="calendar",
         )
         session.commit()
         session.refresh(appointment)
@@ -220,6 +227,13 @@ def cancel(identifier: int | str) -> None:
             appointment_id=appt.id,
             payload=notification_payload(appt),
         )
+        outbox.enqueue(
+            session,
+            kind="cancellation",
+            appointment_id=appt.id,
+            payload=notification_payload(appt),
+            channel="calendar",
+        )
         session.commit()
 
 
@@ -254,6 +268,13 @@ def reschedule(
             kind="rescheduled",
             appointment_id=appt.id,
             payload=notification_payload(appt),
+        )
+        outbox.enqueue(
+            session,
+            kind="rescheduled",
+            appointment_id=appt.id,
+            payload=notification_payload(appt),
+            channel="calendar",
         )
         session.commit()
         session.refresh(appt)

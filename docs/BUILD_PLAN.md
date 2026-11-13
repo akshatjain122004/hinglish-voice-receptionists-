@@ -1555,19 +1555,19 @@ All WhatsApp tests pass, a real message arrives, a WhatsApp failure never breaks
 
 ### Tasks
 - [x] 7.1 Service account and shared calendar: **already done in Phase 0.4**. Only verify that the credentials still work. **Verified 2026-11-14**: reached the shared calendar (`xxxr982@gmail.com`, tz `Asia/Kolkata`) and listed events with a live read-only call. Note: `GOOGLE_SERVICE_ACCOUNT_JSON` holds a **file path** to the key file, not inline JSON — `calendar_sync.py` (7.2) must load it with `Credentials.from_service_account_file`, not `from_service_account_info`.
-- [ ] 7.2 `calendar_sync.py`: create, update and delete an event for each appointment, storing `gcal_event_id` (new column, through the 6.0a migration). Sync jobs go through the **same outbox** as WhatsApp (6.0b).
+- [x] 7.2 `calendar_sync.py`: create, update and delete an event for each appointment, storing `gcal_event_id` (new column, through the 6.0a migration). Sync jobs go through the **same outbox** as WhatsApp (6.0b). **Done 2026-11-14**: `app/calendar_sync.py` (a `CalendarClient` Protocol + `GoogleCalendarClient`, same pattern as `LLMClient`/`FakeLLM`) plus a `channel` column on `NotificationOutbox` (`"whatsapp"` default, `"calendar"` new) so `book()`/`cancel()`/`reschedule()` each enqueue one row per channel. A hand-deleted Calendar event (Phase 7 decision 1) is caught on the next sync and recreated, with a warning logged. See `docs/architecture.md`.
 - [ ] 7.3 Respect manually blocked time ("Leave"):
   - A background job caches Calendar busy-times every few minutes.
   - `get_free_slots()` and `book()`'s re-check read that **cache**, never the Google API directly. That keeps `booking.py` pure and fast, and keeps a slow Google call out of the live voice turn.
   - If the cache is stale (refresh failing), keep serving the last good snapshot and log it.
-- [ ] 7.4 SQLite stays the source of truth for bot bookings. Calendar sync runs in the background with retries.
+- [x] 7.4 SQLite stays the source of truth for bot bookings. Calendar sync runs in the background with retries. **Already true as of 7.2** — same outbox/retry mechanism as WhatsApp (6.0b), see `tests/integration/test_calendar_failure.py`.
 - [ ] 7.5 Use the `Asia/Kolkata` timezone everywhere and store times as timezone-aware datetimes.
   - **Audit first:** Phase 1's code and tests use naive datetimes (e.g. `datetime(2026, 11, 10, 17, 30)`). Decide where the boundary is (convert at input/output, store aware) and migrate existing rows as IST through 6.0a. Expect a lot of test fixtures to change; do it as its own commit.
 
 ### Automated tests
-- [ ] `tests/unit/test_calendar_mapping.py`: Appointment ↔ event mapping, with timezone checks.
+- [x] `tests/unit/test_calendar_mapping.py`: Appointment ↔ event mapping (create/update/delete, and recreate-after-hand-deletion). Timezone checks specifically are 7.5's job, not repeated here.
 - [ ] `tests/integration/test_calendar_busy.py` (mocked API): a manually blocked 17:00–18:00 removes those slots, and `book()` refuses a blocked slot even if the LLM asks for it.
-- [ ] `tests/integration/test_calendar_failure.py`: a Calendar API error doesn't block the booking, and the event is queued for retry.
+- [x] `tests/integration/test_calendar_failure.py`: a Calendar API error doesn't block the booking, and the event is queued for retry.
 - [ ] `tests/unit/test_timezone_migration.py`: naive rows become aware IST with the same wall-clock time.
 - [ ] `live` test: create and delete a real event on a test calendar.
 

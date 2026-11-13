@@ -42,8 +42,12 @@ def _sender():
 
 
 def _outbox_rows() -> list[NotificationOutbox]:
+    """Only the "whatsapp" channel: Phase 7 added a parallel "calendar" row
+    per booking action, which this file's assertions aren't about."""
     with get_session() as session:
-        return session.exec(select(NotificationOutbox)).all()
+        return session.exec(
+            select(NotificationOutbox).where(NotificationOutbox.channel == "whatsapp")
+        ).all()
 
 
 @pytest.mark.asyncio

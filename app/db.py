@@ -22,6 +22,10 @@ class Appointment(SQLModel, table=True):
     status: str = "confirmed"
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     reminder_sent_at: datetime | None = None
+    # The matching Google Calendar event id (Phase 7). None until the first
+    # successful sync; a sync failure never blocks the booking (CLAUDE.md
+    # rule 4), it just leaves this None for the outbox worker to retry.
+    gcal_event_id: str | None = None
 
 
 class CallLog(SQLModel, table=True):
@@ -63,6 +67,11 @@ class NotificationOutbox(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     kind: str  # "confirmation" | "cancellation" | "rescheduled" | "reminder"
+    # Which side effect this row drives (Phase 7 adds "calendar" alongside
+    # the original "whatsapp"). Rows are otherwise identical in shape -
+    # `send_pending` filters by this so one sender never sees another
+    # channel's rows (app/outbox.py).
+    channel: str = "whatsapp"
     appointment_id: int
     payload_json: str = "{}"
     status: str = "pending"  # pending | sent | failed

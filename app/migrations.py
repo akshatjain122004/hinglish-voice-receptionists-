@@ -21,6 +21,11 @@ _ADDED_COLUMNS: list[tuple[str, str, str]] = [
     ("appointment", "reminder_sent_at", "DATETIME"),
     ("notificationoutbox", "whatsapp_message_id", "VARCHAR"),
     ("notificationoutbox", "delivery_status", "VARCHAR"),
+    ("appointment", "gcal_event_id", "VARCHAR"),
+    # DEFAULT, not just NOT NULL: every pre-Phase-7 row is a WhatsApp send
+    # that predates this column, and must read back as "whatsapp", not NULL,
+    # or send_pending's channel filter would silently never pick it up again.
+    ("notificationoutbox", "channel", "VARCHAR NOT NULL DEFAULT 'whatsapp'"),
 ]
 
 
