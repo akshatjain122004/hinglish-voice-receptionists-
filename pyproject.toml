@@ -16,6 +16,7 @@ dependencies = [
     "pyyaml",
     "python-dotenv",
     "pydantic-settings",
+    "apscheduler",
 ]
 
 [project.optional-dependencies]

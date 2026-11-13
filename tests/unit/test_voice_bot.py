@@ -11,6 +11,7 @@ from app.voice_bot import (
     _speak_normalised,
     _vad_params,
     placeholder_caller_phone,
+    resolve_caller_phone,
 )
 
 
@@ -82,6 +83,22 @@ class TestPlaceholderCallerPhone:
         """Keeps concurrent browser testers' bookings from colliding on one
         shared phone number (booking.py keys cancel/reschedule by phone)."""
         assert placeholder_caller_phone("session-a") != placeholder_caller_phone("session-b")
+
+
+class TestResolveCallerPhone:
+    """BUILD_PLAN 6.0c: a confirmation can never reach a fake phone number,
+    so a browser tester who wants a real WhatsApp message sets
+    DEV_CALLER_PHONE; everyone else keeps getting the Phase 4 placeholder."""
+
+    def test_uses_dev_caller_phone_when_set(self):
+        assert (
+            resolve_caller_phone("session-a", dev_caller_phone="+919829012345") == "+919829012345"
+        )
+
+    def test_falls_back_to_placeholder_when_unset(self):
+        assert resolve_caller_phone("session-a", dev_caller_phone="") == placeholder_caller_phone(
+            "session-a"
+        )
 
 
 def test_vad_params_uses_the_tuned_stop_secs():

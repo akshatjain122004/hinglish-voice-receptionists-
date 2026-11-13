@@ -299,3 +299,85 @@ Design choices and discoveries worth remembering, added as phases progress.
     wouldn't make it visible across files and there's no second consumer yet to justify that move.
     The runtime itself isn't fixable by fixture scoping - it's the inherent, already-amortized cost of
     loading a real multilingual embedding model on CPU once per run.
+
+## Phase 6
+
+- **6.0 decisions (user, 2026-11-13): recommended option on all three.**
+  - **Migrations: a small idempotent "add column if missing" script (`app/migrations.py`), not
+    Alembic.** At one table (`appointment`) and one new column (`reminder_sent_at`) so far, Alembic's
+    version-chain machinery is more ceremony than the problem needs; revisit if a later phase (7's
+    `gcal_event_id`/timezone migration) makes the column list big enough that ordering/rollback across
+    many migrations starts to matter.
+  - **Notification outbox, not a side effect fired directly from the booking call.** `app/outbox.py`'s
+    `enqueue()` writes a `NotificationOutbox` row in the *same transaction* `booking.py` uses for the
+    appointment change (same `Session`, one `commit()`), so a message can never be promised for a
+    booking that didn't commit, and — the point of CLAUDE.md rule 4 — a later send failure can't undo
+    a booking that did. A task spawned from inside the voice pipeline doesn't have that guarantee: it
+    can be cancelled by a barge-in interruption and doesn't survive a process restart. `send_pending()`
+    is a separate, dumb worker: it only knows `sender(row) -> None` and how to record success/failure/
+    retry count, not WhatsApp specifics — Phase 7's Calendar sync reuses the same table and worker
+    shape instead of inventing a second queue.
+  - **Template language: one Hinglish-in-Latin-script template set**, not separate Hindi/English
+    templates — deferred until 6.2 actually writes the templates; recorded here so the choice isn't
+    re-litigated per-template.
+- **`booking.book()/cancel()/reschedule()` now enqueue before their own `session.commit()`.** `book()`
+  needed `session.flush()` first (not just `add()`) so the new `Appointment.id` exists for the outbox
+  row's `appointment_id` — `cancel()`/`reschedule()` already have an id, since they load an existing
+  row via `_find_confirmed()`.
+- **`DEV_CALLER_PHONE` (6.0c) only overrides the Phase 4 placeholder, never bypasses it.**
+  `app.voice_bot.resolve_caller_phone(session_id, dev_caller_phone)` is a one-line pure function
+  (`dev_caller_phone or placeholder_caller_phone(session_id)`) specifically so it's unit-testable on
+  its own — `run_bot()` itself can't be unit-tested without a real Pipecat transport.
+- **6.2: WhatsApp templates are 4 variables with the clinic name as literal text, not 5 variables —
+  learned from a real rejected submission, not designed up front.** The first submission attempt
+  (2026-11-14, via `scripts/submit_whatsapp_templates.py`) used `patient_name`/`service`/`date`/
+  `time`/`clinic_name` and failed Meta's own validation for all three templates before anything was
+  created: "parameters words ratio exceeds limit" (too many `{{n}}` variables for the body's word
+  count) and "leading or trailing params not allowed" (the body ended on `{{5}}`, the clinic name).
+  Both are Meta platform constraints, not something `data/whatsapp_templates.yaml` could have gotten
+  right by inspection beforehand. Fixed by dropping to 4 variables, hardcoding "Mehta Dental Clinic"
+  as literal text, and adding a closing sentence after the last variable — the tradeoff being that
+  the clinic name is now baked into an approved template body, so renaming the clinic (`data/
+  clinic.yaml`'s own placeholder-name comment anticipates this before the real pilot) means
+  resubmitting these templates, not just editing a YAML file.
+- **6.2: template language is `"en"`, not `"hi"`.** The bodies are Hinglish written in Latin script,
+  not Devanagari — Meta matches a template by name *and* exact language code at send time, so a
+  `"hi"`-coded template would never match an `app.whatsapp._build_payload` that sends `"en"` (or vice
+  versa). Caught and fixed before submission, not after a failed live send.
+- **6.4: `app.outbox.send_pending` is now `async` and `await`s its `sender`.** It was sync in 6.0b,
+  which worked fine with the sync-lambda fakes used in `test_outbox.py` at the time, but
+  `app.whatsapp.send_template` is built on `httpx.AsyncClient` — calling it as `sender(row)` without
+  `await` doesn't run it at all, it just creates and discards a coroutine object, silently marking a
+  notification "sent" without ever sending it. Caught by `tests/integration/test_whatsapp_hooks.py`
+  exercising the real `build_outbox_sender`, not by any 6.0b-era unit test (those used sync fakes, so
+  they couldn't have caught this). All of 6.0b's `test_outbox.py` senders are `async def` now too.
+- **6.4: a sustained WhatsApp outage costs `MAX_ATTEMPTS**2` HTTP attempts, not `MAX_ATTEMPTS`, before
+  a row is marked `failed` — two independent retry layers compound.** `send_template` (6.3) retries
+  up to 3 times itself, with its own backoff, inside *one* `send_pending` call; `send_pending` (6.0b)
+  is itself called up to 3 times across separate ticks/restarts before giving up. In production these
+  3 outer attempts are spread across the 6.5 scheduler's separate ticks (minutes apart), so it reads
+  as "a short blip self-heals within one tick; a longer outage still gets 3 separate chances" rather
+  than 9 rapid-fire attempts — but it's worth knowing the real multiplier before tuning either
+  `MAX_ATTEMPTS` constant in isolation. `tests/integration/test_whatsapp_hooks.py`'s persistent-500
+  test asserts the actual `9` directly, with a comment, rather than letting a future reader assume `3`.
+- **6.5: `app.whatsapp.KIND_TO_TEMPLATE` had no `"reminder"` entry at all — found by the integration
+  test, not a unit test, and worth remembering why.** `tests/unit/test_whatsapp.py`'s
+  `TestBuildOutboxSender` (added at 6.4) covered confirmation/cancellation/rescheduled individually
+  and never noticed reminder wasn't there, because nothing forced it to enumerate every *caller*
+  (6.0b's outbox `kind` values) against the mapping — it only tested the mappings it happened to
+  write. `tests/integration/test_reminder_tick.py`, which exercises `enqueue_due_reminders` →
+  `send_pending` → `build_outbox_sender` as a real chain, hit the missing key immediately as a
+  `KeyError`, which `send_pending`'s broad `except Exception` (by design, for real network errors)
+  quietly turned into "retry 3 times, mark failed, move on" — every reminder would have silently
+  never sent, with no error visible anywhere except `NotificationOutbox.last_error`. General lesson
+  kept here rather than re-learned: a broad exception handler protecting against *expected* failure
+  modes (network errors) will just as happily swallow a *programming* error (a missing dict key) —
+  per-sender-kind test coverage needs to be driven by enumerating the callers, not by whichever cases
+  a unit test's author happened to write first.
+- **6.6: `NotificationOutbox` now has two id/status pairs that mean different things — worth keeping
+  straight.** `status` (`pending`/`sent`/`failed`) has existed since 6.0b and only ever tracks whether
+  *our* API call to Meta succeeded. `delivery_status` (6.6, whatever string Meta's webhook reports —
+  `sent`/`delivered`/`read`/`failed`) tracks what happened to the message *after* Meta accepted it,
+  matched back to the row via `whatsapp_message_id` (stamped by `build_outbox_sender` on success,
+  6.4/6.6). A row can be `status="sent"` with `delivery_status=None` forever if the webhook is never
+  reachable — that's the current real state of this deploy, see 6.6's "still open" note above.

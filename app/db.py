@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 from sqlmodel import Field, Session, SQLModel, create_engine
@@ -20,6 +21,7 @@ class Appointment(SQLModel, table=True):
     end: datetime
     status: str = "confirmed"
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    reminder_sent_at: datetime | None = None
 
 
 class CallLog(SQLModel, table=True):
@@ -51,6 +53,32 @@ class CallbackRequest(SQLModel, table=True):
     reason: str
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     status: str = "pending"
+
+
+class NotificationOutbox(SQLModel, table=True):
+    """A side effect to send (WhatsApp now; Phase 7's Calendar sync reuses
+    this). Written in the same transaction as the appointment change it
+    describes, so it can never be promised for a booking that didn't commit,
+    and a send failure can never undo one that did (CLAUDE.md rule 4)."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    kind: str  # "confirmation" | "cancellation" | "rescheduled" | "reminder"
+    appointment_id: int
+    payload_json: str = "{}"
+    status: str = "pending"  # pending | sent | failed
+    attempts: int = 0
+    last_error: str | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    sent_at: datetime | None = None
+    whatsapp_message_id: str | None = None
+    # Meta's own delivery status (sent/delivered/read/failed) reported by the
+    # 6.6 webhook — distinct from `status` above, which only tracks whether
+    # *our* send attempt succeeded, not what happened to the message after.
+    delivery_status: str | None = None
+
+    @property
+    def payload(self) -> dict:
+        return json.loads(self.payload_json)
 
 
 def create_all(target_engine=None) -> None:

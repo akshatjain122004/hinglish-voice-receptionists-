@@ -1,0 +1,62 @@
+# WhatsApp Cloud API utility templates (BUILD_PLAN 6.2).
+#
+# This file is the source of truth for what to paste into Meta's WhatsApp
+# Manager (business.facebook.com > WhatsApp Manager > Message Templates >
+# Create Template) for review. It is NOT submitted automatically — template
+# creation is a real, hard-to-reverse action on the clinic's WhatsApp
+# Business Account (a rejected or misspelled template can't easily be
+# edited, only resubmitted under a new name), so it's a manual step for you
+# to do once 6.1's phone verification is done.
+#
+# Decision (6.2, recommended, confirmed by the user 2026-11-13): one
+# Hinglish-in-Latin-script template set, not separate Hindi/English
+# templates. `appointment_rescheduled` reuses `appointment_confirmation`
+# rather than needing a fourth template and a fourth approval — a
+# reschedule's WhatsApp message is just "your appointment is confirmed for
+# <new time>", which is exactly what the confirmation template already says.
+#
+# Every body uses the same 4 placeholders in the same order, matching
+# `app.whatsapp.TEMPLATE_PARAM_ORDER`: patient_name, service, date, time.
+# Category "UTILITY" (not "MARKETING") — these are transactional, not
+# promotional, which is both the correct Meta category and avoids the
+# stricter/costlier marketing-template review path.
+#
+# language: "en", not "hi" — every body is Hinglish written in Latin
+# script, not Devanagari, and Meta reviews/matches a template by name AND
+# exact language code, so this must match app.whatsapp._build_payload's
+# "language" field exactly or a real send would 404.
+#
+# The clinic's name ("Mehta Dental Clinic") is literal text here, not a
+# 5th variable, and no body ends on a variable. Both are load-bearing: the
+# first real submission attempt (2026-11-14) used 5 variables including a
+# trailing clinic-name one, and Meta's own validation rejected all three
+# before creating anything — "parameters words ratio exceeds limit" (too
+# many variables for the body's length) and "leading or trailing params not
+# allowed." This redesign is what actually got submitted.
+
+appointment_confirmation:
+  category: UTILITY
+  language: en
+  body: >-
+    Namaste {{1}}, this is Mehta Dental Clinic. Your {{2}} appointment has
+    been confirmed for {{3}} at {{4}}. Please arrive 10 minutes early.
+    Thank you for choosing us!
+  example_params: ["Ravi", "cleaning", "10 Nov", "5:30 PM"]
+
+appointment_reminder:
+  category: UTILITY
+  language: en
+  body: >-
+    Reminder from Mehta Dental Clinic: {{1}}, your {{2}} appointment is
+    scheduled for {{3}} at {{4}}. Please arrive 10 minutes early. See you
+    soon!
+  example_params: ["Ravi", "cleaning", "10 Nov", "5:30 PM"]
+
+appointment_cancelled:
+  category: UTILITY
+  language: en
+  body: >-
+    Namaste {{1}}, your {{2}} appointment scheduled for {{3}} at {{4}} has
+    been cancelled by Mehta Dental Clinic. Please call us to rebook. Thank
+    you!
+  example_params: ["Ravi", "cleaning", "10 Nov", "5:30 PM"]

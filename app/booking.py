@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 import yaml
 from sqlmodel import select
 
-from app import db
+from app import db, outbox
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -169,9 +169,28 @@ def book(
             status="confirmed",
         )
         session.add(appointment)
+        session.flush()  # assigns appointment.id for the outbox row below
+        outbox.enqueue(
+            session,
+            kind="confirmation",
+            appointment_id=appointment.id,
+            payload=notification_payload(appointment),
+        )
         session.commit()
         session.refresh(appointment)
         return appointment
+
+
+def notification_payload(appt: db.Appointment) -> dict:
+    """Plain, JSON-safe data for an outbox row (BUILD_PLAN 6.0b) — not a
+    rendered message. Shared with `app.reminders` (6.5), which enqueues the
+    same shape for a reminder as `book`/`cancel`/`reschedule` do here."""
+    return {
+        "patient_name": appt.patient_name,
+        "phone": appt.phone,
+        "service": appt.service,
+        "start": appt.start.isoformat(),
+    }
 
 
 def _find_confirmed(session, identifier: int | str) -> db.Appointment:
@@ -195,6 +214,12 @@ def cancel(identifier: int | str) -> None:
         appt = _find_confirmed(session, identifier)
         appt.status = "cancelled"
         session.add(appt)
+        outbox.enqueue(
+            session,
+            kind="cancellation",
+            appointment_id=appt.id,
+            payload=notification_payload(appt),
+        )
         session.commit()
 
 
@@ -224,6 +249,12 @@ def reschedule(
         appt.start = new_start
         appt.end = new_end
         session.add(appt)
+        outbox.enqueue(
+            session,
+            kind="rescheduled",
+            appointment_id=appt.id,
+            payload=notification_payload(appt),
+        )
         session.commit()
         session.refresh(appt)
         return appt

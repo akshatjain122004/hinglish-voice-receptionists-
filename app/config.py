@@ -14,10 +14,13 @@ class Settings(BaseSettings):
 
     whatsapp_token: str = ""
     whatsapp_phone_number_id: str = ""
+    whatsapp_business_account_id: str = ""
     whatsapp_verify_token: str = ""
 
     google_service_account_json: str = ""
     google_calendar_id: str = ""
+
+    dev_caller_phone: str = ""
 
     public_base_url: str = ""
     dashboard_password: str = ""

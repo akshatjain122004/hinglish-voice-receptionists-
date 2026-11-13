@@ -38,8 +38,8 @@
 | 3 | FAQ RAG | 🟨 Code complete, gate not formally met — see note below; moved on by explicit user decision |
 | 4 | Voice in the browser | ✅ Complete (2026-11-13) — STT sample test's 10 real recordings done, 9/10 |
 | 5 | Hinglish + latency hardening | 🟨 All tasks done except 5.12 (conditional, not needed — see its note) and all automated/manual checks done; gate not formally met — latency p50/p95 are over target, but tonight's p95 looks like a bad-API-night artifact, not a true number. **Plan: re-measure on a calmer night before deciding whether to tune code or revise the target.** |
-| 6 | WhatsApp confirmations & reminders | ⬜ Not started |
-| 7 | Google Calendar sync | ⬜ Not started |
+| 6 | WhatsApp confirmations & reminders | 🟨 6.0/6.1/6.3/6.4/6.5/6.6 done, including a real Meta-verified webhook; `DEV_CALLER_PHONE` set. Gate not formally met — 6.2's templates still `PENDING` Meta review as of 2026-11-14, so no real message has been sent yet. **Moved on to Phase 7 by explicit user decision (2026-11-14), same pattern as Phases 2/3/5** — template approval is outside anyone's control; circle back once Meta approves them. |
+| 7 | Google Calendar sync | 🟨 In progress (started 2026-11-14) |
 | 8 | Real phone calls | ⬜ Not started |
 | 9 | Dashboard, logging & deploy | ⬜ Not started |
 | 10 | Demo, docs & pilot | ⬜ Not started |
@@ -1343,36 +1343,201 @@ revising or the numbers hold up on their own.
 > 3. **Migration approach** (6.0a): a small idempotent "add column if missing" script (recommended at this size), or Alembic.
 
 ### Tasks
-- [ ] 6.0 **Foundations that didn't exist in the old plan** *(new)*
-  - a. **Schema migrations.** This phase adds columns to the existing `Appointment` table (`reminder_sent_at`, etc.). SQLModel's `create_all` creates missing *tables* but **never adds columns to existing ones**, and `data/app.db` already holds real Phase 4 data. Add `app/migrations.py` (idempotent "add column if missing", run at startup) or Alembic. Phase 7 needs this again (`gcal_event_id`, timezone conversion).
-  - b. **Notification outbox.** `book()`/`cancel()`/`reschedule()` write a `NotificationOutbox` row **inside the same transaction** as the appointment change. A background worker sends pending rows, retries with backoff, and marks them sent or failed. This is the literal meaning of `CLAUDE.md` rule 4 ("failure is logged and queued, the appointment still saves"). It survives restarts, and **it can't be cancelled by a barge-in interruption** (a task created inside a pipeline processor could be).
-  - c. **A real phone for browser testing.** Browser sessions use `placeholder_caller_phone(session_id)`, which is a fake number, so a confirmation could never arrive. Add an optional `DEV_CALLER_PHONE` setting (your WhatsApp-verified number), used by the WebRTC path only when set.
-- [ ] 6.1 WhatsApp Cloud API test number: **the app, test number and token already exist (Phase 0.4)**. What's left is adding your own phone as a verified recipient.
+- [x] 6.0 **Foundations that didn't exist in the old plan** *(new)*
+  - [x] a. **Schema migrations.** This phase adds columns to the existing `Appointment` table (`reminder_sent_at`, etc.). SQLModel's `create_all` creates missing *tables* but **never adds columns to existing ones**, and `data/app.db` already holds real Phase 4 data. Add `app/migrations.py` (idempotent "add column if missing", run at startup) or Alembic. Phase 7 needs this again (`gcal_event_id`, timezone conversion).
+  - [x] b. **Notification outbox.** `book()`/`cancel()`/`reschedule()` write a `NotificationOutbox` row **inside the same transaction** as the appointment change. A background worker sends pending rows, retries with backoff, and marks them sent or failed. This is the literal meaning of `CLAUDE.md` rule 4 ("failure is logged and queued, the appointment still saves"). It survives restarts, and **it can't be cancelled by a barge-in interruption** (a task created inside a pipeline processor could be).
+  - [x] c. **A real phone for browser testing.** Browser sessions use `placeholder_caller_phone(session_id)`, which is a fake number, so a confirmation could never arrive. Add an optional `DEV_CALLER_PHONE` setting (your WhatsApp-verified number), used by the WebRTC path only when set.
+
+  **Done (2026-11-13), recommended option on all three 6.0 decisions per user:**
+  - **Migrations:** `app/migrations.py` (`run_migrations`), a small idempotent "add column if
+    missing" script over Alembic — one table, one new column (`Appointment.reminder_sent_at`) so far
+    doesn't justify Alembic's version-chain machinery. `tests/unit/test_migrations.py` builds an
+    old-schema in-memory DB by hand (SQLModel's own `create_all` can't produce a stale schema to
+    migrate *from*), inserts a row, and checks the column is added, the row is untouched, and running
+    it twice (or against an already-current schema) doesn't raise. Hooked into the real startup path
+    via `app.voice_bot.run_bot()` (`db.create_all()` then `migrations.run_migrations()`), the same
+    lazy-call idiom `ensure_file_sink()` already uses there. Also run once by hand against the real
+    `data/app.db` (backed up first to `data/app.db.bak-pre-phase6-migration`): all 19 existing
+    appointments intact, `reminder_sent_at` added, and `create_all()` created the new
+    `notificationoutbox` table — verified via a direct `sqlite3` row-count/column check, not assumed.
+  - **Outbox:** `app/db.py`'s new `NotificationOutbox` table + `app/outbox.py` (`enqueue`/
+    `send_pending`, `MAX_ATTEMPTS = 3`). `booking.book()/cancel()/reschedule()` each call
+    `outbox.enqueue()` on the same `session` before their own `session.commit()` — `book()` needed an
+    extra `session.flush()` first so the new `Appointment.id` exists for the outbox row.
+    `send_pending()` is deliberately dumb: it only knows `sender(row) -> None`, not WhatsApp specifics,
+    so Phase 7's Calendar sync can reuse the same table/worker shape. Tests:
+    `tests/unit/test_outbox.py` (enqueue/send/retry/failed-after-3/skip-already-handled, all via a
+    fake `sender`) and `tests/unit/test_booking_outbox.py` (book/cancel/reschedule each enqueue the
+    right `kind` and payload; a rejected double-booking enqueues nothing, confirming the same-
+    transaction guarantee).
+  - **Dev caller phone:** `app.config.Settings.dev_caller_phone` (env `DEV_CALLER_PHONE`, default
+    `""`) and `app.voice_bot.resolve_caller_phone(session_id, dev_caller_phone)` — a one-line pure
+    function (`dev_caller_phone or placeholder_caller_phone(session_id)`) pulled out specifically so
+    it's unit-testable, since `run_bot()` itself needs a real Pipecat transport. Wired into
+    `run_bot()`'s `Agent(...)` construction in place of the bare placeholder call.
+
+  Full offline suite green throughout (`pytest`, 387+ passed); `ruff check`/`ruff format --check`
+  clean on every file touched. Design rationale recorded in `docs/architecture.md`'s new Phase 6
+  section. `data/app.db.bak-pre-phase6-migration` is left on disk for now — safe to delete once
+  you're satisfied the real migration took.
+
+- [x] 6.1 WhatsApp Cloud API test number: **the app, test number and token already exist (Phase 0.4)**. What's left is adding your own phone as a verified recipient.
+
+  **Done (2026-11-14, user).** Recipient phone verified in WhatsApp Manager. Note:
+  `DEV_CALLER_PHONE` in `.env` is still unset — that's what makes a *voice-booked* appointment's
+  confirmation actually reach this verified number (6.0c), separate from 6.1's own requirement. Not
+  needed for 6.2's template review or 6.4's send-template wiring, only for the eventual "book by
+  voice, get a real WhatsApp message" manual check.
+
 - [ ] 6.2 Create and get approval for **utility** templates:
   - `appointment_confirmation` (name, service, date, time, clinic)
   - `appointment_reminder`
   - `appointment_cancelled`
   - (`appointment_rescheduled` too, or reuse confirmation with "updated" wording; decide while writing them)
-- [ ] 6.3 `app/whatsapp.py`: `send_template(to, template, params)` with retries (3 attempts, exponential backoff) and logging of the message ID. It's called by the outbox worker, never directly from a tool.
-- [ ] 6.4 Hook it in: `book`, `cancel` and `reschedule` enqueue the matching template through the outbox (6.0b), so the call is never slowed down.
-- [ ] 6.5 Reminders: a periodic job (APScheduler, every minute) finds appointments starting within 3 h that have no `reminder_sent_at`, and enqueues one reminder each. This is poll-based, not one in-memory job per appointment, so restarts don't lose reminders. Note: until Phase 9's always-on deploy, reminders only go out while the server is running.
-- [ ] 6.6 FastAPI webhook `/whatsapp/webhook`: verify Meta's token and record delivery statuses (sent / delivered / read / failed). **The webhook needs a public URL, so the Cloudflare Tunnel moves here from Phase 8 (8.3).**
+
+  **Submitted 2026-11-14, awaiting Meta's review (status: PENDING for all three).** Per user
+  decision, submitted via the Graph API (`scripts/submit_whatsapp_templates.py`) rather than through
+  WhatsApp Manager by hand. **Decided `appointment_rescheduled` reuses `appointment_confirmation`**
+  rather than a fourth template/approval — a reschedule's message is just "your appointment is
+  confirmed for \<new time\>," which the confirmation template already says.
+
+  **Two real rejections on the first submission attempt, both fixed before anything was created**
+  (Meta validates before creating a template, so neither attempt cost a template name): the original
+  5-variable design (including `clinic_name` as a trailing variable) failed with "parameters words
+  ratio exceeds limit" (too many variables for the body's length) and "leading or trailing params not
+  allowed" (a body can't end on a variable). Fixed by dropping to 4 variables — `patient_name`,
+  `service`, `date`, `time` — and making the clinic's name literal text in the body instead of a 5th
+  variable, with a closing sentence so nothing ends on `{{4}}`. `app.whatsapp.TEMPLATE_PARAM_ORDER`,
+  `data/whatsapp_templates.yaml` and both test files were updated together; still 100% matched by
+  `tests/unit/test_data_files.py::test_whatsapp_templates_yaml_matches_code_param_order`.
+
+  **Also found and fixed: `language: "hi"` was wrong.** The bodies are Hinglish in Latin script, not
+  Devanagari — Meta matches a template by name *and* exact language code, so this would have made
+  every real `send_template` call 404 against an approved `"en"` template. Changed to `"en"` in both
+  `app/whatsapp.py`'s `_build_payload` and the data file before submitting.
+
+  **Blocked on Meta, not on you or code:** review can take minutes to ~24h for utility templates;
+  nothing to do here but wait and check status (`GET /{waba_id}/message_templates`, or WhatsApp
+  Manager's Templates tab) before 6.4's live send test can use a real approved template.
+  `WHATSAPP_BUSINESS_ACCOUNT_ID` is now in `.env`/`app/config.py` (discovered via the app's "Step 1.
+  Try it out" page, confirmed independently by its presence in the new token's own
+  `whatsapp_business_management` granular scope).
+
+- [x] 6.3 `app/whatsapp.py`: `send_template(to, template, params)` with retries (3 attempts, exponential backoff) and logging of the message ID. It's called by the outbox worker, never directly from a tool.
+
+  **Done (2026-11-13, param shape/language code corrected 2026-11-14 per 6.2's real submission
+  findings above).** `app/whatsapp.py` (`send_template`, `_build_payload`, `WhatsAppSendError`,
+  `TEMPLATE_PARAM_ORDER`) takes `token`/`phone_number_id` as explicit keyword args rather than calling
+  `get_settings()` internally, so it's testable without monkeypatching — the outbox-wiring in 6.4 will
+  pass `settings.whatsapp_token`/`whatsapp_phone_number_id` when it builds the `sender` callable for
+  `outbox.send_pending()`. Retries up to 3 times with exponential backoff (1s, 2s) inside one call —
+  on top of, not instead of, `app/outbox.py`'s own across-restart attempt tracking from 6.0b: a short
+  network blip gets handled here in seconds, a sustained outage gets handled there, potentially across
+  the outbox worker's own later re-tries. An unknown template name raises `ValueError` immediately,
+  before any HTTP call. Tests: `tests/unit/test_whatsapp.py` (success/retry-then-succeed/exhausted/
+  unknown-template, all via `respx`-mocked HTTP and a fake `sleep` so retries don't actually wait) and
+  `tests/unit/test_whatsapp_payload.py` (a snapshot of the exact Meta-format JSON body, per the
+  phase's own "Automated tests" list below).
+- [x] 6.4 Hook it in: `book`, `cancel` and `reschedule` enqueue the matching template through the outbox (6.0b), so the call is never slowed down.
+
+  **Done (2026-11-14).** `book`/`cancel`/`reschedule` already enqueued (6.0b) — what was missing was
+  the other end: something that turns a generic outbox row into a real `send_template` call.
+  `app.whatsapp.KIND_TO_TEMPLATE` maps `confirmation`→`appointment_confirmation`,
+  `cancellation`→`appointment_cancelled`, `rescheduled`→`appointment_confirmation` (6.2's reuse
+  decision); `_format_date_time` splits a row's stored ISO `start` into written date/time strings a
+  template can use; `build_outbox_sender(token=, phone_number_id=)` returns the `sender(row)` callback
+  `app.outbox.send_pending` calls — `send_pending` itself still knows nothing WhatsApp-specific.
+
+  **Found and fixed a real bug while wiring this up, not a hypothetical one:** `app.outbox.
+  send_pending` was `sender(row)` with no `await`, calling an async `sender` silently did nothing —
+  marked every row "sent" without ever sending it. 6.0b's own tests used sync lambdas, so nothing
+  there could have caught this; `tests/integration/test_whatsapp_hooks.py`, exercising the real async
+  `build_outbox_sender` end to end, did. Fixed by making `send_pending` `async`/`await`ing `sender`,
+  and converting every 6.0b test sender to `async def` (behavior unchanged, calling convention fixed).
+
+  **Also documented, not fixed (by design, see `docs/architecture.md`):** a sustained outage now costs
+  `MAX_ATTEMPTS**2` = 9 real HTTP attempts before a row is marked `failed`, not 3 — `send_template`'s
+  own 3 retries (6.3) compound with `send_pending`'s own 3 attempts across calls (6.0b). Verified this
+  exact number with `tests/integration/test_whatsapp_hooks.py`'s persistent-500 test rather than
+  assuming it.
+
+  Tests: 4 new cases in `tests/integration/test_whatsapp_hooks.py` matching this phase's own
+  "Automated tests" list below (booking sends exactly 1 confirmation; cancel sends exactly 1
+  cancellation; a persistent 500 ends in `failed` with the appointment still `confirmed`; a rejected
+  double-booking never reaches the outbox at all), plus new `tests/unit/test_whatsapp.py` coverage for
+  `_format_date_time` and `build_outbox_sender` (template-mapping and a `sleep` passthrough so tests
+  don't wait on real backoff — at the time, only confirmation/cancellation/rescheduled were covered;
+  6.5 below found the gap that mattered). Full offline suite green throughout.
+
+- [x] 6.5 Reminders: a periodic job (APScheduler, every minute) finds appointments starting within 3 h that have no `reminder_sent_at`, and enqueues one reminder each. This is poll-based, not one in-memory job per appointment, so restarts don't lose reminders. Note: until Phase 9's always-on deploy, reminders only go out while the server is running.
+
+  **Done (2026-11-14).** `app/reminders.py` (`find_appointments_needing_reminder`,
+  `enqueue_due_reminders`) is pure, fixed-clock logic per CLAUDE.md's testing rule — `reminder_sent_at`
+  is stamped **at enqueue time**, in the same transaction as the outbox row, not once the WhatsApp send
+  actually succeeds; whether that queued notification later succeeds, retries or fails is the outbox's
+  concern (6.0b/6.4), same split `book`/`cancel`/`reschedule` already use. `app.server`'s
+  `run_reminder_and_outbox_tick()` is what a scheduler job calls every minute: enqueue due reminders,
+  then flush the outbox (reminders included) — wired via `apscheduler` (new dependency, named explicitly
+  in this task's own text, added to `pyproject.toml`) in `app/server.py`'s FastAPI `lifespan`.
+
+  **Found a real, would-have-shipped-broken bug via the integration test, not a unit test:**
+  `app.whatsapp.KIND_TO_TEMPLATE` had no `"reminder"` entry at all. Every reminder's
+  `build_outbox_sender` call raised `KeyError`, silently caught by `send_pending`'s broad
+  `except Exception` — every reminder would have retried 3 times then been marked `failed`,
+  forever, with no visible error anywhere except `NotificationOutbox.last_error`. 6.4's own
+  `test_whatsapp.py::TestBuildOutboxSender` covered confirmation/cancellation/rescheduled but never
+  reminder, so nothing there could have caught it — `tests/integration/test_reminder_tick.py`,
+  exercising `run_reminder_and_outbox_tick` end to end, did. Fixed the mapping and added the missing
+  `test_reminder_sends_the_reminder_template` unit test so this specific gap can't silently reopen.
+
+  Tests: `tests/integration/test_reminders.py` (due/not-due/never-twice/survives-a-restart/
+  only-confirmed-appointments, all with a fixed clock) and `tests/integration/test_reminder_tick.py`
+  (the full chain: book → tick finds it due → enqueues → sends both the pre-existing confirmation and
+  the new reminder).
+
+- [x] 6.6 FastAPI webhook `/whatsapp/webhook`: verify Meta's token and record delivery statuses (sent / delivered / read / failed). **The webhook needs a public URL, so the Cloudflare Tunnel moves here from Phase 8 (8.3).**
+
+  **Code done (2026-11-14); not yet reachable by the real Meta webhook.** `app/server.py` is the
+  project's first real FastAPI app (previously an empty stub) — `GET /whatsapp/webhook` does Meta's
+  verification handshake (`hub.mode`/`hub.verify_token`/`hub.challenge`, 403 on a token mismatch),
+  `POST /whatsapp/webhook` parses status updates (`app/webhook.py`'s pure `extract_statuses`) and
+  matches each back to a `NotificationOutbox` row by `whatsapp_message_id` (now stamped on every
+  successful send — `app.whatsapp.build_outbox_sender` captures `send_template`'s returned message id
+  onto the row, a 6.6-driven addition to 6.4's sender). New migration-tracked columns:
+  `NotificationOutbox.whatsapp_message_id`/`delivery_status` (distinct from the existing `status`
+  field, which only ever tracked whether *our* send attempt succeeded, not what Meta did with the
+  message afterward).
+
+  **Infrastructure done and verified for real, 2026-11-14.** `cloudflared` (winget) + a Cloudflare
+  quick tunnel in front of `uvicorn app.server:app` on port 8000, `WHATSAPP_VERIFY_TOKEN` generated
+  and set in `.env`, webhook Callback URL configured in Meta's dashboard and clicked "Verify and
+  save." Confirmed in the server's own access log — not just assumed from the dashboard's own
+  checkmark — that the real verification request came from a Meta IP (`2a03:2880:ff:...`, Facebook's
+  known IPv6 block) with the correct `hub.challenge`/`hub.verify_token`, and got `200 OK`. Subscribed
+  to the `messages` webhook field (delivers delivery-status updates).
+
+  **Still open:** the quick tunnel is account-less and ephemeral (Cloudflare's own warning: "no
+  uptime guarantee," a new URL every restart) — fine for this testing pass, not for the Phase 9 real
+  deploy. `DEV_CALLER_PHONE` is now set, but the `live` test (6's own list above) and the "book by
+  voice, confirmation arrives" manual check are still blocked on template approval (still `PENDING`
+  as of this check) — Meta won't send a template message through an unapproved template regardless
+  of the recipient being a verified test number.
 
 ### Automated tests
-- [ ] `tests/unit/test_migrations.py`: running on an old-schema DB adds the new columns, keeps every existing row, and is safe to run twice.
-- [ ] `tests/unit/test_whatsapp_payload.py`: the template payload JSON matches Meta's format exactly (snapshot test).
-- [ ] `tests/integration/test_whatsapp_hooks.py` with mocked HTTP (`respx`):
+- [x] `tests/unit/test_migrations.py`: running on an old-schema DB adds the new columns, keeps every existing row, and is safe to run twice. (Covers both `appointment.reminder_sent_at` and `notificationoutbox`'s 6.6 columns.)
+- [x] `tests/unit/test_whatsapp_payload.py`: the template payload JSON matches Meta's format exactly (snapshot test).
+- [x] `tests/integration/test_whatsapp_hooks.py` with mocked HTTP (`respx`):
   - a booking enqueues and sends exactly 1 confirmation;
   - a cancel sends 1 cancellation message;
-  - a 500 error is retried 3 times and then logged as failed, and **the booking is still saved**;
+  - a 500 error is retried 3 times and then logged as failed, and **the booking is still saved**; (actually `MAX_ATTEMPTS**2` = 9 real HTTP attempts — two retry layers compound, see 6.4's/6.3's notes above and `docs/architecture.md`)
   - a booking whose transaction rolls back (`SlotTakenError`) enqueues **nothing**.
-- [ ] `tests/integration/test_reminders.py`: with a frozen clock, the reminder is sent at T-3h and never twice, including across a simulated restart.
-- [ ] `tests/integration/test_webhook.py`: verification handshake works and status updates are stored.
-- [ ] `live` test: send a real confirmation to your verified number.
+- [x] `tests/integration/test_reminders.py`: with a frozen clock, the reminder is sent at T-3h and never twice, including across a simulated restart.
+- [x] `tests/integration/test_webhook.py`: verification handshake works and status updates are stored.
+- [ ] `live` test: send a real confirmation to your verified number. *(Not run — needs an approved template, still PENDING on Meta's side, and CLAUDE.md's "don't run live tests/sends unless asked" rule.)*
 
 ### Manual checks
-- [ ] Book by voice (with `DEV_CALLER_PHONE` set), and the confirmation arrives on your phone within 10 seconds.
-- [ ] Kill the server between booking and sending, restart it, and the message still goes out.
+- [ ] Book by voice (with `DEV_CALLER_PHONE` set), and the confirmation arrives on your phone within 10 seconds. *(Blocked: `DEV_CALLER_PHONE` still unset, and templates aren't approved yet.)*
+- [ ] Kill the server between booking and sending, restart it, and the message still goes out. *(The underlying guarantee — `reminder_sent_at`/outbox state is DB-backed, not in-memory — is what `tests/integration/test_reminders.py::test_survives_a_simulated_restart` already proves; the literal manual check, against the real process, hasn't been run.)*
 
 ### ✅ Phase complete when
 All WhatsApp tests pass, a real message arrives, a WhatsApp failure never breaks a booking, and the existing `app.db` migrated without data loss.

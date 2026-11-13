@@ -125,6 +125,13 @@ def placeholder_caller_phone(session_id: str) -> str:
     return f"+91{digits}"
 
 
+def resolve_caller_phone(session_id: str, dev_caller_phone: str) -> str:
+    """BUILD_PLAN 6.0c: a browser session's confirmation can only reach a
+    real phone if `DEV_CALLER_PHONE` (your own WhatsApp-verified number) is
+    set; otherwise keep using the Phase 4 placeholder."""
+    return dev_caller_phone or placeholder_caller_phone(session_id)
+
+
 @dataclass
 class CallLogger:
     """Saves one call's transcript to `CallLog`, one turn at a time.
@@ -602,7 +609,7 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments) -> Non
     settings = get_settings()
     agent = Agent(
         SarvamLLMClient(settings.sarvam_api_key),
-        caller_phone=placeholder_caller_phone(runner_args.session_id),
+        caller_phone=resolve_caller_phone(runner_args.session_id, settings.dev_caller_phone),
     )
     call_logger = CallLogger(caller=runner_args.session_id)
     call_logger.start()
