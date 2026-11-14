@@ -1594,7 +1594,7 @@ Two-way availability works, all tests pass, and every timezone check passes.
 - [x] 8.1 FastAPI endpoint `/twilio/voice` returns TwiML that opens a Media Stream to `/ws/twilio`.
 - [x] 8.2 Reuse the same pipeline with Pipecat's Twilio transport/serializer at 8 kHz, μ-law audio. The runner is already keyed by transport name (Phase 4), so this is adding a transport, not restructuring.
 - [ ] 8.3 Cloudflare Tunnel: **already set up in Phase 6 (6.6)**. Point the Twilio number's webhook at it.
-- [ ] 8.4 Pass the caller's number from Twilio into the session, replacing `placeholder_caller_phone` on this path. `Agent(caller_phone=...)` already exists from Phase 2, so this is wiring, not a redesign ("Kya isi number par WhatsApp bhej doon?").
+- [x] 8.4 Pass the caller's number from Twilio into the session, replacing `placeholder_caller_phone` on this path. `Agent(caller_phone=...)` already exists from Phase 2, so this is wiring, not a redesign ("Kya isi number par WhatsApp bhej doon?").
 - [ ] 8.5 End the call cleanly with Twilio's REST API by implementing the `end_call()` hook from 5.3.
 - [ ] 8.6 Human fallback: `transfer_to_human` forwards the call (TwiML `<Dial>`) to the clinic's mobile during hours. After hours, it falls back to 5.9's take-a-message flow.
 - [ ] 8.7 Validate Twilio's request signature on the webhook.
@@ -1634,10 +1634,26 @@ Added `websocket` to `pyproject.toml`'s `pipecat-ai[...]` extras bracket for the
 (`fastapi>=0.115.6` was already a direct dependency), this just names the capability
 being used instead of relying on `runner`'s extra satisfying it as a side effect.
 
+**8.4:** new `caller_phone_from_call_data()` in `app/voice_bot.py`, reading
+`runner_args.call_data.from_number` (populated by `create_transport` from 8.1's TwiML
+`<Parameter>`s) and normalising it through the existing Phase 1 `booking.normalize_phone`.
+`run_bot()` now computes `real_phone = caller_phone_from_call_data(runner_args.call_data)`
+and uses `real_phone or resolve_caller_phone(...)` for `Agent(caller_phone=...)` — the
+placeholder is only ever reached when there's no real number (a browser call, or a
+blocked/unparseable caller ID), since `or` short-circuits. `CallLogger`'s `caller` key
+uses `real_phone or runner_args.session_id` the same way, so a Twilio call's log is
+keyed by its real phone number, not a synthetic session id.
+
+A blocked/anonymous caller ID ("anonymous", empty) or anything `normalize_phone` can't
+parse falls back to `None` rather than raising — not a scenario CLAUDE.md says to guard
+against in general, but a real one here: Twilio does send `From: "anonymous"` for
+caller-ID-blocked calls, and the existing placeholder fallback already exists precisely
+to keep `Agent`/booking working without a real number.
+
 ### Automated tests
 - [x] `tests/integration/test_twiml.py`: `/twilio/voice` returns valid TwiML with the correct stream URL.
 - [ ] `tests/integration/test_twilio_signature.py`: a bad signature gets a 403 and a valid one gets a 200.
-- [ ] `tests/integration/test_caller_id.py`: the caller number reaches the session and is normalised, and the placeholder is not used on the Twilio path.
+- [x] `tests/integration/test_caller_id.py`: the caller number reaches the session and is normalised, and the placeholder is not used on the Twilio path.
 - [x] `tests/integration/test_telephony_audio.py`: an 8 kHz μ-law fixture goes through the serializer and returns PCM of the expected length.
 - [ ] `tests/integration/test_end_call.py`: the 5.3 silence path calls Twilio's hang-up (mocked with `respx`).
 

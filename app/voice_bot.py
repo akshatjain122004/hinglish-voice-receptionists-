@@ -48,7 +48,7 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.audio.vad_processor import VADProcessor
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
-from pipecat.runner.types import RunnerArguments
+from pipecat.runner.types import CallData, RunnerArguments
 from pipecat.runner.utils import create_transport
 from pipecat.services.sarvam.stt import SarvamSTTService
 from pipecat.services.sarvam.tts import SarvamHttpTTSService
@@ -57,6 +57,7 @@ from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams
 from pipecat.workers.runner import WorkerRunner
 
 from app.agent import Agent, SarvamLLMClient, fallback_message
+from app.booking import InvalidBookingError, normalize_phone
 from app.config import get_settings
 from app.db import CallLog, get_session
 from app.metrics import TurnTracker, ensure_file_sink
@@ -133,12 +134,31 @@ def resolve_caller_phone(session_id: str, dev_caller_phone: str) -> str:
     return dev_caller_phone or placeholder_caller_phone(session_id)
 
 
+def caller_phone_from_call_data(call_data: CallData | None) -> str | None:
+    """BUILD_PLAN 8.4: the real caller phone, for a Twilio call.
+
+    `call_data.from_number` is populated from the `from_number` `<Parameter>`
+    `app/twilio_webhook.py`'s TwiML carries on `<Stream>` (Twilio's Media
+    Stream `start` event doesn't carry the caller's number on its own).
+    Returns `None` for a browser call (no `call_data` at all) or a blocked/
+    unparseable caller ID ("anonymous", empty) - callers get
+    `resolve_caller_phone()`'s placeholder/dev-phone fallback instead, the
+    same as today.
+    """
+    if call_data is None or not call_data.from_number:
+        return None
+    try:
+        return normalize_phone(call_data.from_number)
+    except InvalidBookingError:
+        return None
+
+
 @dataclass
 class CallLogger:
     """Saves one call's transcript to `CallLog`, one turn at a time.
 
-    A browser call has no phone number (that arrives with Twilio in Phase 8),
-    so `caller` is the WebRTC session id for now.
+    `caller` is the real phone number on a Twilio call (BUILD_PLAN 8.4), or
+    the WebRTC session id for a browser call, which has no phone number.
     """
 
     caller: str
@@ -608,11 +628,13 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments) -> Non
     ensure_file_sink()
 
     settings = get_settings()
+    real_phone = caller_phone_from_call_data(runner_args.call_data)
     agent = Agent(
         SarvamLLMClient(settings.sarvam_api_key),
-        caller_phone=resolve_caller_phone(runner_args.session_id, settings.dev_caller_phone),
+        caller_phone=real_phone
+        or resolve_caller_phone(runner_args.session_id, settings.dev_caller_phone),
     )
-    call_logger = CallLogger(caller=runner_args.session_id)
+    call_logger = CallLogger(caller=real_phone or runner_args.session_id)
     call_logger.start()
     turn_tracker = TurnTracker()
     runner: WorkerRunner | None = None  # assigned below; end_call() closes over it
