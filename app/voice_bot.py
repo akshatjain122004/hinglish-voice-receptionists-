@@ -56,6 +56,7 @@ from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams
 from pipecat.workers.runner import WorkerRunner
 
+from app import twilio_calls
 from app.agent import Agent, SarvamLLMClient, fallback_message
 from app.booking import InvalidBookingError, normalize_phone
 from app.config import get_settings
@@ -132,6 +133,19 @@ def resolve_caller_phone(session_id: str, dev_caller_phone: str) -> str:
     real phone if `DEV_CALLER_PHONE` (your own WhatsApp-verified number) is
     set; otherwise keep using the Phase 4 placeholder."""
     return dev_caller_phone or placeholder_caller_phone(session_id)
+
+
+async def hang_up_if_telephony(
+    call_data: CallData | None, *, account_sid: str, auth_token: str
+) -> None:
+    """BUILD_PLAN 8.5: the real Twilio hang-up `end_call()` (5.3's silence
+    hook) plugs in. A no-op for a browser call (no `call_data`) - cancelling
+    the pipeline's `WorkerRunner` is already enough to tear that one down,
+    there's no separate phone call to hang up."""
+    if call_data is not None and call_data.call_id:
+        await twilio_calls.hang_up(
+            call_data.call_id, account_sid=account_sid, auth_token=auth_token
+        )
 
 
 def caller_phone_from_call_data(call_data: CallData | None) -> str | None:
@@ -640,14 +654,19 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments) -> Non
     runner: WorkerRunner | None = None  # assigned below; end_call() closes over it
 
     async def end_call() -> None:
-        """BUILD_PLAN 5.3: hung up after a second silent window.
+        """BUILD_PLAN 5.3/8.5: hung up after a second silent window.
 
-        A single hook so Phase 8's Twilio transport can later plug in a real
-        hang-up (task 8.5) without SilenceProcessor's timer logic changing at
-        all - here, "ending the call" just means logging the outcome and
-        cancelling this call's own worker/runner.
+        Logs the outcome, hangs up for real on a Twilio call
+        (`hang_up_if_telephony` is a no-op for a browser call), then cancels
+        this call's own worker/runner either way. A failed Twilio REST call
+        is logged, never raised - the call is already ending regardless.
         """
         call_logger.end(outcome="dropped")
+        await hang_up_if_telephony(
+            runner_args.call_data,
+            account_sid=settings.twilio_account_sid,
+            auth_token=settings.twilio_auth_token,
+        )
         if runner is not None:
             await runner.cancel()
 

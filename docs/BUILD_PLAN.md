@@ -1595,7 +1595,7 @@ Two-way availability works, all tests pass, and every timezone check passes.
 - [x] 8.2 Reuse the same pipeline with Pipecat's Twilio transport/serializer at 8 kHz, μ-law audio. The runner is already keyed by transport name (Phase 4), so this is adding a transport, not restructuring.
 - [ ] 8.3 Cloudflare Tunnel: **already set up in Phase 6 (6.6)**. Point the Twilio number's webhook at it.
 - [x] 8.4 Pass the caller's number from Twilio into the session, replacing `placeholder_caller_phone` on this path. `Agent(caller_phone=...)` already exists from Phase 2, so this is wiring, not a redesign ("Kya isi number par WhatsApp bhej doon?").
-- [ ] 8.5 End the call cleanly with Twilio's REST API by implementing the `end_call()` hook from 5.3.
+- [x] 8.5 End the call cleanly with Twilio's REST API by implementing the `end_call()` hook from 5.3.
 - [ ] 8.6 Human fallback: `transfer_to_human` forwards the call (TwiML `<Dial>`) to the clinic's mobile during hours. After hours, it falls back to 5.9's take-a-message flow.
 - [ ] 8.7 Validate Twilio's request signature on the webhook.
 - [ ] 8.8 Write a short `docs/telephony.md` explaining how to move to an Indian number (Plivo/Exotel), including the KYC documents needed and that the number is registered under the clinic.
@@ -1650,12 +1650,28 @@ against in general, but a real one here: Twilio does send `From: "anonymous"` fo
 caller-ID-blocked calls, and the existing placeholder fallback already exists precisely
 to keep `Agent`/booking working without a real number.
 
+**8.5:** new `app/twilio_calls.py` (`hang_up`/`redirect_to_dial`, plus 8.6's forward),
+an explicit Twilio REST call via `httpx.AsyncClient` (same injectable-client pattern as
+`app/whatsapp.py`) rather than relying on `TwilioFrameSerializer`'s built-in
+`auto_hang_up` — task 8.5 itself says "with Twilio's REST API," and an explicit call is
+easier to test (`respx`) and doesn't depend on exactly how `WorkerRunner.cancel()`
+propagates frames internally. Both helpers log and swallow failures rather than raise —
+there's no "queue and retry" for a call that's already ending, unlike the WhatsApp/
+Calendar outbox.
+
+`end_call()`'s logic for *whether* there's a real call to hang up was pulled out into
+its own top-level `hang_up_if_telephony()` in `app/voice_bot.py`, specifically so it's
+unit-testable without needing to spin up the whole pipeline (`end_call` itself is a
+closure inside `run_bot()`, and nothing in this codebase runs `run_bot()` end-to-end in
+a test yet) — `end_call()` is now a thin wrapper: log the outcome, maybe hang up for
+real, cancel the runner.
+
 ### Automated tests
 - [x] `tests/integration/test_twiml.py`: `/twilio/voice` returns valid TwiML with the correct stream URL.
 - [ ] `tests/integration/test_twilio_signature.py`: a bad signature gets a 403 and a valid one gets a 200.
 - [x] `tests/integration/test_caller_id.py`: the caller number reaches the session and is normalised, and the placeholder is not used on the Twilio path.
 - [x] `tests/integration/test_telephony_audio.py`: an 8 kHz μ-law fixture goes through the serializer and returns PCM of the expected length.
-- [ ] `tests/integration/test_end_call.py`: the 5.3 silence path calls Twilio's hang-up (mocked with `respx`).
+- [x] `tests/integration/test_end_call.py`: the 5.3 silence path calls Twilio's hang-up (mocked with `respx`).
 
 ### Manual checks
 - [ ] **10 real phone calls** (you plus friends, on different networks). Record booking success, latency, false interruptions and echo for each.
