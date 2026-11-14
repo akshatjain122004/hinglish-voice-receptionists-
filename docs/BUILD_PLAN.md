@@ -1592,7 +1592,7 @@ Two-way availability works, all tests pass, and every timezone check passes.
 
 ### Tasks
 - [x] 8.1 FastAPI endpoint `/twilio/voice` returns TwiML that opens a Media Stream to `/ws/twilio`.
-- [ ] 8.2 Reuse the same pipeline with Pipecat's Twilio transport/serializer at 8 kHz, μ-law audio. The runner is already keyed by transport name (Phase 4), so this is adding a transport, not restructuring.
+- [x] 8.2 Reuse the same pipeline with Pipecat's Twilio transport/serializer at 8 kHz, μ-law audio. The runner is already keyed by transport name (Phase 4), so this is adding a transport, not restructuring.
 - [ ] 8.3 Cloudflare Tunnel: **already set up in Phase 6 (6.6)**. Point the Twilio number's webhook at it.
 - [ ] 8.4 Pass the caller's number from Twilio into the session, replacing `placeholder_caller_phone` on this path. `Agent(caller_phone=...)` already exists from Phase 2, so this is wiring, not a redesign ("Kya isi number par WhatsApp bhej doon?").
 - [ ] 8.5 End the call cleanly with Twilio's REST API by implementing the `end_call()` hook from 5.3.
@@ -1620,11 +1620,25 @@ The stream URL comes from `settings.public_base_url` (the Phase 6 Cloudflare Tun
 base URL) with its scheme swapped `https→wss`/`http→ws` — the one existing config field
 that was declared but never actually read until now.
 
+**8.2:** `app/voice_bot.py`'s `bot()` got one more `transport_params` entry
+(`"twilio": lambda: FastAPIWebsocketParams(...)`), nothing else — `create_transport`
+already dispatches on the runtime type of `runner_args` and auto-detects the telephony
+provider from the socket's first message, building the `TwilioFrameSerializer` (8 kHz
+μ-law) itself. The other half is the `/ws/twilio` route in `app/server.py` the 8.1 TwiML
+points at: it builds a `WebSocketRunnerArguments` and calls `voice_bot.bot()` directly —
+the same entry point the WebRTC/browser path already used, so there's exactly one
+dict-of-transports to keep in sync, not two.
+
+Added `websocket` to `pyproject.toml`'s `pipecat-ai[...]` extras bracket for the record
+— confirmed by reading the installed package that nothing new actually needs installing
+(`fastapi>=0.115.6` was already a direct dependency), this just names the capability
+being used instead of relying on `runner`'s extra satisfying it as a side effect.
+
 ### Automated tests
 - [x] `tests/integration/test_twiml.py`: `/twilio/voice` returns valid TwiML with the correct stream URL.
 - [ ] `tests/integration/test_twilio_signature.py`: a bad signature gets a 403 and a valid one gets a 200.
 - [ ] `tests/integration/test_caller_id.py`: the caller number reaches the session and is normalised, and the placeholder is not used on the Twilio path.
-- [ ] `tests/integration/test_telephony_audio.py`: an 8 kHz μ-law fixture goes through the serializer and returns PCM of the expected length.
+- [x] `tests/integration/test_telephony_audio.py`: an 8 kHz μ-law fixture goes through the serializer and returns PCM of the expected length.
 - [ ] `tests/integration/test_end_call.py`: the 5.3 silence path calls Twilio's hang-up (mocked with `respx`).
 
 ### Manual checks

@@ -6,7 +6,7 @@ requires-python = ">=3.11,<3.12"
 readme = "README.md"
 license = { text = "MIT" }
 dependencies = [
-    "pipecat-ai[sarvam,silero,webrtc,runner]",
+    "pipecat-ai[sarvam,silero,webrtc,runner,websocket]",
     "fastapi",
     "uvicorn[standard]",
     "sqlmodel",

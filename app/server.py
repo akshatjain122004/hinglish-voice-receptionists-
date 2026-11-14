@@ -4,14 +4,16 @@ the reminder scheduler. Run with `uvicorn app.server:app --reload`.
 
 from __future__ import annotations
 
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket
 from fastapi.responses import PlainTextResponse
+from pipecat.runner.types import WebSocketRunnerArguments
 
-from app import calendar_sync, migrations, outbox, reminders, twilio_webhook, webhook
+from app import calendar_sync, migrations, outbox, reminders, twilio_webhook, voice_bot, webhook
 from app import db as db_module
 from app.booking import IST
 from app.calendar_busy_cache import busy_time_cache
@@ -142,3 +144,16 @@ async def twilio_voice() -> Response:
     settings = get_settings()
     xml = twilio_webhook.build_voice_twiml(settings.public_base_url)
     return Response(content=xml, media_type="application/xml")
+
+
+@app.websocket("/ws/twilio")
+async def twilio_media_stream(websocket: WebSocket) -> None:
+    """BUILD_PLAN 8.2: the Media Stream `/twilio/voice`'s TwiML points at.
+
+    `session_id` is set to a fresh id now because `RunnerArguments` needs
+    *some* non-None value before the handshake is even read; `voice_bot.bot`
+    reads the real caller phone out of `runner_args.call_data` once
+    `create_transport` has parsed it (BUILD_PLAN 8.4), not from this id."""
+    await websocket.accept()
+    runner_args = WebSocketRunnerArguments(websocket=websocket, session_id=str(uuid.uuid4()))
+    await voice_bot.bot(runner_args)

@@ -53,6 +53,7 @@ from pipecat.runner.utils import create_transport
 from pipecat.services.sarvam.stt import SarvamSTTService
 from pipecat.services.sarvam.tts import SarvamHttpTTSService
 from pipecat.transports.base_transport import BaseTransport, TransportParams
+from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams
 from pipecat.workers.runner import WorkerRunner
 
 from app.agent import Agent, SarvamLLMClient, fallback_message
@@ -669,9 +670,23 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments) -> Non
 
 
 async def bot(runner_args: RunnerArguments) -> None:
-    """Pipecat dev-runner entry point: one call, started from the browser."""
+    """Entry point for one call, over either transport:
+
+    - a browser WebRTC session (Pipecat's dev runner, `scripts/run_voice_bot.py`);
+    - a Twilio phone call (`app/server.py`'s `/ws/twilio` route, BUILD_PLAN 8.2).
+
+    `create_transport` picks the right one by the runtime type of
+    `runner_args` (`SmallWebRTCRunnerArguments` vs. `WebSocketRunnerArguments`)
+    - adding Twilio only needed one more dict entry here, not a rewrite, per
+    `docs/architecture.md`'s Phase 4 note. For a `WebSocketRunnerArguments`,
+    `create_transport` also auto-detects the telephony provider from the
+    socket's first message and builds the matching `TwilioFrameSerializer`
+    itself (8 kHz mu-law, per 8.2) - we never construct one directly."""
     transport = await create_transport(
         runner_args,
-        {"webrtc": lambda: TransportParams(audio_in_enabled=True, audio_out_enabled=True)},
+        {
+            "webrtc": lambda: TransportParams(audio_in_enabled=True, audio_out_enabled=True),
+            "twilio": lambda: FastAPIWebsocketParams(audio_in_enabled=True, audio_out_enabled=True),
+        },
     )
     await run_bot(transport, runner_args)
