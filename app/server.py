@@ -8,10 +8,10 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import PlainTextResponse
 
-from app import calendar_sync, migrations, outbox, reminders, webhook
+from app import calendar_sync, migrations, outbox, reminders, twilio_webhook, webhook
 from app import db as db_module
 from app.booking import IST
 from app.calendar_busy_cache import busy_time_cache
@@ -131,3 +131,14 @@ async def receive_whatsapp_status(request: Request) -> dict:
     with get_session() as session:
         webhook.record_delivery_statuses(session, statuses)
     return {"ok": True}
+
+
+@app.post("/twilio/voice")
+async def twilio_voice() -> Response:
+    """BUILD_PLAN 8.1: Twilio hits this the instant a call connects. Returns
+    TwiML opening a Media Stream to `/ws/twilio` - no request parsing needed
+    here, `{{From}}`/`{{To}}` are Twilio's own template placeholders, filled
+    in by Twilio itself before it opens the stream."""
+    settings = get_settings()
+    xml = twilio_webhook.build_voice_twiml(settings.public_base_url)
+    return Response(content=xml, media_type="application/xml")

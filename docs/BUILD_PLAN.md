@@ -1591,7 +1591,7 @@ Two-way availability works, all tests pass, and every timezone check passes.
 > 1. **How testers will call.** Before planning the 10 calls, check the Twilio trial's limits (verified-caller restrictions, trial announcement, whether a number can be bought on trial; Phase 0.4 noted a paid upgrade may be needed) and **what it costs friends in India to dial a non-Indian number**. Pick: paid Twilio upgrade, a browser/softphone test path, or an early Indian provider (Plivo/Exotel).
 
 ### Tasks
-- [ ] 8.1 FastAPI endpoint `/twilio/voice` returns TwiML that opens a Media Stream to `/ws/twilio`.
+- [x] 8.1 FastAPI endpoint `/twilio/voice` returns TwiML that opens a Media Stream to `/ws/twilio`.
 - [ ] 8.2 Reuse the same pipeline with Pipecat's Twilio transport/serializer at 8 kHz, μ-law audio. The runner is already keyed by transport name (Phase 4), so this is adding a transport, not restructuring.
 - [ ] 8.3 Cloudflare Tunnel: **already set up in Phase 6 (6.6)**. Point the Twilio number's webhook at it.
 - [ ] 8.4 Pass the caller's number from Twilio into the session, replacing `placeholder_caller_phone` on this path. `Agent(caller_phone=...)` already exists from Phase 2, so this is wiring, not a redesign ("Kya isi number par WhatsApp bhej doon?").
@@ -1602,8 +1602,26 @@ Two-way availability works, all tests pass, and every timezone check passes.
 - [ ] 8.9 **Phone-quality STT and VAD check** *(new)*: convert the Phase 5 `.wav` recordings to 8 kHz μ-law offline and re-run the STT sample test on them, to see whether `codemix` still gets day/time/service right on phone audio. Then re-check `VAD_STOP_SECS` and barge-in on real calls, since phone lines are noisier and quieter.
 - [ ] 8.10 **Echo check** *(new)*: on speakerphone or cheap handsets, the bot's own voice can leak back into the mic and trigger barge-in on itself. Test it explicitly. If it happens, look at Pipecat's echo/interruption options before tuning VAD.
 
+**8.1:** new `app/twilio_webhook.py` (`build_voice_twiml`), mirroring `app/webhook.py`'s
+split of plain-function logic from the FastAPI route. The route itself needs no request
+parsing: `{{From}}`/`{{To}}` in the TwiML are Twilio's own template placeholders, filled
+in by Twilio before it opens the stream, not something we read out of the POST body.
+Used `<Connect><Stream>`, not `<Start><Stream>` — the bot has to send TTS audio back to
+the caller, and `<Start><Stream>` is listen-only.
+
+The TwiML already carries `from_number`/`to_number` as `<Parameter>`s on `<Stream>`,
+one task early: Twilio's Media Stream `start` event doesn't carry the caller's number on
+its own, so without these, 8.4's caller-phone wiring would have nothing to read — Pipecat
+only promotes `call_data.from_number`/`.to_number` from `<Stream>`'s custom parameters
+(confirmed by reading `pipecat.runner.utils.parse_telephony_websocket`). Writing the TwiML
+without them now would just mean reopening this same function in 8.4.
+
+The stream URL comes from `settings.public_base_url` (the Phase 6 Cloudflare Tunnel
+base URL) with its scheme swapped `https→wss`/`http→ws` — the one existing config field
+that was declared but never actually read until now.
+
 ### Automated tests
-- [ ] `tests/integration/test_twiml.py`: `/twilio/voice` returns valid TwiML with the correct stream URL.
+- [x] `tests/integration/test_twiml.py`: `/twilio/voice` returns valid TwiML with the correct stream URL.
 - [ ] `tests/integration/test_twilio_signature.py`: a bad signature gets a 403 and a valid one gets a 200.
 - [ ] `tests/integration/test_caller_id.py`: the caller number reaches the session and is normalised, and the placeholder is not used on the Twilio path.
 - [ ] `tests/integration/test_telephony_audio.py`: an 8 kHz μ-law fixture goes through the serializer and returns PCM of the expected length.
