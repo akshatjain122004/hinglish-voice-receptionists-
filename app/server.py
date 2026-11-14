@@ -136,12 +136,24 @@ async def receive_whatsapp_status(request: Request) -> dict:
 
 
 @app.post("/twilio/voice")
-async def twilio_voice() -> Response:
-    """BUILD_PLAN 8.1: Twilio hits this the instant a call connects. Returns
-    TwiML opening a Media Stream to `/ws/twilio` - no request parsing needed
-    here, `{{From}}`/`{{To}}` are Twilio's own template placeholders, filled
-    in by Twilio itself before it opens the stream."""
+async def twilio_voice(request: Request) -> Response:
+    """BUILD_PLAN 8.1/8.7: Twilio hits this the instant a call connects.
+    Returns TwiML opening a Media Stream to `/ws/twilio` - `{{From}}`/`{{To}}`
+    in that TwiML are Twilio's own template placeholders, filled in by
+    Twilio itself, not something we read out of the POST body here.
+
+    The signed URL is rebuilt from `settings.public_base_url`, not
+    `request.url` - behind the Cloudflare Tunnel, Starlette's own
+    reconstructed URL can disagree with what Twilio actually signed
+    (scheme/host from forwarded headers), while `public_base_url` is the
+    same known-good value the TwiML itself already uses.
+    """
     settings = get_settings()
+    form = await request.form()
+    signature = request.headers.get("X-Twilio-Signature", "")
+    url = settings.public_base_url.rstrip("/") + "/twilio/voice"
+    if not twilio_webhook.verify_signature(url, dict(form), signature, settings.twilio_auth_token):
+        raise HTTPException(status_code=403, detail="invalid Twilio signature")
     xml = twilio_webhook.build_voice_twiml(settings.public_base_url)
     return Response(content=xml, media_type="application/xml")
 

@@ -1,9 +1,14 @@
 """BUILD_PLAN 8.1: `/twilio/voice` returns TwiML opening a bidirectional
 Media Stream to `/ws/twilio`, carrying the caller's number through as a
-custom `<Parameter>` (BUILD_PLAN 8.4 reads it back out)."""
+custom `<Parameter>` (BUILD_PLAN 8.4 reads it back out). Requests here
+carry a valid Twilio signature (BUILD_PLAN 8.7 added that check) -
+`test_twilio_signature.py` covers the signature-rejection cases."""
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import xml.etree.ElementTree as ET
 
 from fastapi.testclient import TestClient
@@ -17,10 +22,22 @@ def _client() -> TestClient:
     return TestClient(app)
 
 
+def _sign(url: str, auth_token: str) -> str:
+    """Twilio's signature for a request with no POST params - computed
+    independently of `app.twilio_webhook.verify_signature` so this test
+    doesn't just check the implementation against itself."""
+    digest = hmac.new(auth_token.encode(), url.encode(), hashlib.sha1).digest()
+    return base64.b64encode(digest).decode()
+
+
 def test_twilio_voice_returns_twiml_with_the_stream_url(monkeypatch):
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://clinic.example.trycloudflare.com")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "test-auth-token")
+    url = "https://clinic.example.trycloudflare.com/twilio/voice"
 
-    response = _client().post("/twilio/voice")
+    response = _client().post(
+        "/twilio/voice", headers={"X-Twilio-Signature": _sign(url, "test-auth-token")}
+    )
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/xml")

@@ -1597,7 +1597,7 @@ Two-way availability works, all tests pass, and every timezone check passes.
 - [x] 8.4 Pass the caller's number from Twilio into the session, replacing `placeholder_caller_phone` on this path. `Agent(caller_phone=...)` already exists from Phase 2, so this is wiring, not a redesign ("Kya isi number par WhatsApp bhej doon?").
 - [x] 8.5 End the call cleanly with Twilio's REST API by implementing the `end_call()` hook from 5.3.
 - [x] 8.6 Human fallback: `transfer_to_human` forwards the call (TwiML `<Dial>`) to the clinic's mobile during hours. After hours, it falls back to 5.9's take-a-message flow.
-- [ ] 8.7 Validate Twilio's request signature on the webhook.
+- [x] 8.7 Validate Twilio's request signature on the webhook.
 - [ ] 8.8 Write a short `docs/telephony.md` explaining how to move to an Indian number (Plivo/Exotel), including the KYC documents needed and that the number is registered under the clinic.
 - [ ] 8.9 **Phone-quality STT and VAD check** *(new)*: convert the Phase 5 `.wav` recordings to 8 kHz μ-law offline and re-run the STT sample test on them, to see whether `codemix` still gets day/time/service right on phone audio. Then re-check `VAD_STOP_SECS` and barge-in on real calls, since phone lines are noisier and quieter.
 - [ ] 8.10 **Echo check** *(new)*: on speakerphone or cheap handsets, the bot's own voice can leak back into the mic and trigger barge-in on itself. Test it explicitly. If it happens, look at Pipecat's echo/interruption options before tuning VAD.
@@ -1685,9 +1685,20 @@ it calls `twilio_calls.redirect_to_dial()` (new in 8.5, fire-and-forget via
 `asyncio.create_task` since `on_tool_call` runs synchronously) and logs
 `outcome="transferred"`.
 
+**8.7:** `verify_signature()` in `app/twilio_webhook.py` implements Twilio's own
+documented HMAC-SHA1 algorithm (sign the full URL with sorted POST params appended,
+no separator; base64-encode) directly — no `twilio` SDK dependency added for a ~10-line,
+fully-documented algorithm. `/twilio/voice` now reads the raw form body, rebuilds the
+signed URL from `settings.public_base_url` (not `request.url`: behind the Cloudflare
+Tunnel, Starlette's own reconstructed scheme/host can disagree with what Twilio actually
+signed, while `public_base_url` is the same known-good value the TwiML already uses) and
+403s on a bad/missing signature. This meant updating 8.1's existing happy-path test to
+send a real signature instead of none — the endpoint's actual contract changed.
+
 ### Automated tests
 - [x] `tests/integration/test_twiml.py`: `/twilio/voice` returns valid TwiML with the correct stream URL.
-- [ ] `tests/integration/test_twilio_signature.py`: a bad signature gets a 403 and a valid one gets a 200.
+- [x] `tests/integration/test_twilio_signature.py`: a bad signature gets a 403 and a valid one gets a 200.
+- [x] `tests/unit/test_twilio_webhook.py` *(added, not originally listed)*: `verify_signature`'s HMAC-SHA1 logic in isolation (correct, tampered, wrong token, missing, param-order-independent).
 - [x] `tests/integration/test_caller_id.py`: the caller number reaches the session and is normalised, and the placeholder is not used on the Twilio path.
 - [x] `tests/integration/test_telephony_audio.py`: an 8 kHz μ-law fixture goes through the serializer and returns PCM of the expected length.
 - [x] `tests/integration/test_end_call.py`: the 5.3 silence path calls Twilio's hang-up (mocked with `respx`).

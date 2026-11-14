@@ -5,6 +5,9 @@ functions, not bound to request/response objects - same split as
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import xml.etree.ElementTree as ET
 
 
@@ -32,3 +35,16 @@ def build_voice_twiml(public_base_url: str) -> str:
     ET.SubElement(stream, "Parameter", name="to_number", value="{{To}}")
 
     return '<?xml version="1.0" encoding="UTF-8"?>' + ET.tostring(response, encoding="unicode")
+
+
+def verify_signature(url: str, params: dict[str, str], signature: str, auth_token: str) -> bool:
+    """BUILD_PLAN 8.7: Twilio's own request-signing algorithm - sign the
+    full URL with every POST param (sorted by key, no separator) appended,
+    HMAC-SHA1 keyed by the auth token, base64-encoded. No `twilio` SDK
+    dependency for this; the algorithm is short and fully documented
+    (https://www.twilio.com/docs/usage/webhooks/webhooks-security)."""
+    data = url + "".join(f"{key}{params[key]}" for key in sorted(params))
+    expected = base64.b64encode(
+        hmac.new(auth_token.encode("utf-8"), data.encode("utf-8"), hashlib.sha1).digest()
+    ).decode("utf-8")
+    return hmac.compare_digest(expected, signature)
