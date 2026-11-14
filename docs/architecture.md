@@ -466,3 +466,20 @@ Design choices and discoveries worth remembering, added as phases progress.
   every other test file's `tzinfo=IST` convention, not a production or data bug — fixed by adding
   `tzinfo=IST` throughout that one file. No migration function, and no `test_timezone_migration.py`,
   since neither has anything to do; see `docs/BUILD_PLAN.md`'s 7.5 note for the full audit trail.
+- **7.3's manual-block check, run for real 2026-11-14, surfaced that `busy_time_cache` is per-*process*,
+  not per-*deployment* — worth knowing before testing it, or wiring it up anywhere else.** The first
+  verification attempt booked/checked through one-off `python -c` scripts while `uvicorn app.server:app`
+  ran separately in the background; `get_free_slots()` never saw the Calendar block, because each script
+  was its own OS process with its own empty, never-refreshed `BusyTimeCache` instance — the server
+  process's refreshed cache simply isn't visible to anything outside that process's memory. Fixed the
+  verification by running the exact refresh logic (`busy_time_cache.refresh(client, now=...)`) inside
+  the *same* script that then called `get_free_slots()`, rather than relying on a separately-running
+  server to have already done it. The real implication beyond this one check: **Twilio calls are fine**
+  — `/ws/twilio` lives inside `app.server:app` (`app/server.py`'s own websocket route), the same process
+  that runs the scheduler, so a real phone call always sees a freshly-refreshed cache. **The browser dev
+  path is not** — `scripts/run_voice_bot.py` runs `pipecat.runner.run.main()` as its own standalone
+  process (see its docstring), which never starts `app.server`'s scheduler at all, so `busy_time_cache`
+  there is permanently empty: manual Calendar blocks are silently never respected during local browser
+  testing, fail-open rather than erroring. Not a production bug (Phase 9 deploys one process handling
+  both), but worth remembering if a future session is confused about why a hand-blocked slot still shows
+  up as free while testing in the browser.
