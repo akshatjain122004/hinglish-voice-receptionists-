@@ -1,17 +1,8 @@
 """Settings loaded from environment variables / .env."""
 
-from dotenv import load_dotenv
-from pydantic_settings import BaseSettings, SettingsConfigDict
+import os
 
-# BUILD_PLAN 8.5/8.6: pydantic-settings' own `env_file=".env"` parsing below
-# populates `Settings`, but doesn't write into `os.environ` - and Pipecat's
-# telephony transport builder reads TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN via
-# `os.getenv(...)` directly (see pipecat.runner.utils._create_telephony_transport),
-# not through this module. Without this, a real Twilio call would get empty
-# credentials there and TwilioFrameSerializer.__init__ raises immediately.
-# Never overrides a variable already set in the real environment (e.g. a
-# production host injecting its own env vars) - load_dotenv()'s default.
-load_dotenv()
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -39,4 +30,15 @@ class Settings(BaseSettings):
 
 
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    # BUILD_PLAN 8.5/8.6: Pipecat's telephony transport builder reads
+    # TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN via os.getenv(...) directly (see
+    # pipecat.runner.utils._create_telephony_transport), not through this
+    # module - a real Twilio call would otherwise get empty credentials
+    # there and TwilioFrameSerializer.__init__ raises immediately. Scoped to
+    # just these two keys (not a blanket load_dotenv()) so every other
+    # setting - public_base_url included - keeps re-reading .env fresh on
+    # every call, the way get_settings() already worked.
+    os.environ["TWILIO_ACCOUNT_SID"] = settings.twilio_account_sid
+    os.environ["TWILIO_AUTH_TOKEN"] = settings.twilio_auth_token
+    return settings
