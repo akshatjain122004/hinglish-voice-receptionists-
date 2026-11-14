@@ -40,7 +40,7 @@
 | 5 | Hinglish + latency hardening | 🟨 All tasks done except 5.12 (conditional, not needed — see its note) and all automated/manual checks done; gate not formally met — latency p50/p95 are over target, but tonight's p95 looks like a bad-API-night artifact, not a true number. **Plan: re-measure on a calmer night before deciding whether to tune code or revise the target.** |
 | 6 | WhatsApp confirmations & reminders | 🟨 6.0/6.1/6.3/6.4/6.5/6.6 done, including a real Meta-verified webhook; `DEV_CALLER_PHONE` set. Gate not formally met — 6.2's templates still `PENDING` Meta review as of 2026-11-14, so no real message has been sent yet. **Moved on to Phase 7 by explicit user decision (2026-11-14), same pattern as Phases 2/3/5** — template approval is outside anyone's control; circle back once Meta approves them. |
 | 7 | Google Calendar sync | 🟨 All 5 tasks (7.1–7.5) done and all automated tests pass as of 2026-11-14, including the live-test file (written, not run). Gate not formally met — the two **manual checks** (a voice booking showing up in Calendar on your phone; a hand-blocked time disappearing from the bot within one refresh interval) still need you to actually do them, not automatable. **Moved on to Phase 8 by explicit user decision (2026-11-14), same pattern as Phases 2/3/5/6** — circle back and run the two manual checks when convenient. |
-| 8 | Real phone calls | 🟨 In progress (started 2026-11-14) |
+| 8 | Real phone calls | 🟨 All code tasks (8.1–8.7) and docs (8.8) done, with automated tests, as of 2026-11-14. 8.9 (phone-quality STT/VAD re-check) and 8.10 (echo check) need real audio hardware/judgement, and all of the Phase 8 **manual checks** (10 real calls, human-forward call, after-hours call, `latency_report.py`) need you to actually do them — deferred by explicit user decision (2026-11-14), same pattern as Phases 2/3/5/6/7: circle back to 8.9/8.10 and the manual checks/gate when convenient. |
 | 9 | Dashboard, logging & deploy | ⬜ Not started |
 | 10 | Demo, docs & pilot | ⬜ Not started |
 
@@ -1598,7 +1598,7 @@ Two-way availability works, all tests pass, and every timezone check passes.
 - [x] 8.5 End the call cleanly with Twilio's REST API by implementing the `end_call()` hook from 5.3.
 - [x] 8.6 Human fallback: `transfer_to_human` forwards the call (TwiML `<Dial>`) to the clinic's mobile during hours. After hours, it falls back to 5.9's take-a-message flow.
 - [x] 8.7 Validate Twilio's request signature on the webhook.
-- [ ] 8.8 Write a short `docs/telephony.md` explaining how to move to an Indian number (Plivo/Exotel), including the KYC documents needed and that the number is registered under the clinic.
+- [x] 8.8 Write a short `docs/telephony.md` explaining how to move to an Indian number (Plivo/Exotel), including the KYC documents needed and that the number is registered under the clinic.
 - [ ] 8.9 **Phone-quality STT and VAD check** *(new)*: convert the Phase 5 `.wav` recordings to 8 kHz μ-law offline and re-run the STT sample test on them, to see whether `codemix` still gets day/time/service right on phone audio. Then re-check `VAD_STOP_SECS` and barge-in on real calls, since phone lines are noisier and quieter.
 - [ ] 8.10 **Echo check** *(new)*: on speakerphone or cheap handsets, the bot's own voice can leak back into the mic and trigger barge-in on itself. Test it explicitly. If it happens, look at Pipecat's echo/interruption options before tuning VAD.
 
@@ -1694,6 +1694,15 @@ Tunnel, Starlette's own reconstructed scheme/host can disagree with what Twilio 
 signed, while `public_base_url` is the same known-good value the TwiML already uses) and
 403s on a bad/missing signature. This meant updating 8.1's existing happy-path test to
 send a real signature instead of none — the endpoint's actual contract changed.
+
+**8.8:** `docs/telephony.md` written (was an empty placeholder file). Covers why
+Twilio is dev-only (trial restrictions, non-Indian number means real rates for Indian
+callers), Plivo/Exotel as the Indian candidates (Pipecat's own telephony auto-detection
+already supports both, so switching providers later is new routes/signature logic per
+provider, not a pipeline rewrite), the general shape of business KYC (hedged — told to
+confirm the exact current list on the provider's own page rather than treating this doc
+as a frozen checklist), why the number/KYC has to be under the clinic's own identity
+(same reasoning as Phase 10.5's data-retention sign-off), and a migration checklist.
 
 ### Automated tests
 - [x] `tests/integration/test_twiml.py`: `/twilio/voice` returns valid TwiML with the correct stream URL.
