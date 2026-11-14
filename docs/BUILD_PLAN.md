@@ -39,8 +39,8 @@
 | 4 | Voice in the browser | ✅ Complete (2026-11-13) — STT sample test's 10 real recordings done, 9/10 |
 | 5 | Hinglish + latency hardening | 🟨 All tasks done except 5.12 (conditional, not needed — see its note) and all automated/manual checks done; gate not formally met — latency p50/p95 are over target, but tonight's p95 looks like a bad-API-night artifact, not a true number. **Plan: re-measure on a calmer night before deciding whether to tune code or revise the target.** |
 | 6 | WhatsApp confirmations & reminders | 🟨 6.0/6.1/6.3/6.4/6.5/6.6 done, including a real Meta-verified webhook; `DEV_CALLER_PHONE` set. Gate not formally met — 6.2's templates still `PENDING` Meta review as of 2026-11-14, so no real message has been sent yet. **Moved on to Phase 7 by explicit user decision (2026-11-14), same pattern as Phases 2/3/5** — template approval is outside anyone's control; circle back once Meta approves them. |
-| 7 | Google Calendar sync | 🟨 All 5 tasks (7.1–7.5) done and all automated tests pass as of 2026-11-14, including the live-test file (written, not run). Gate not formally met yet: the two **manual checks** (a voice booking showing up in Calendar on your phone; a hand-blocked time disappearing from the bot within one refresh interval) need you to actually do them — not automatable. |
-| 8 | Real phone calls | ⬜ Not started |
+| 7 | Google Calendar sync | 🟨 All 5 tasks (7.1–7.5) done and all automated tests pass as of 2026-11-14, including the live-test file (written, not run). Gate not formally met — the two **manual checks** (a voice booking showing up in Calendar on your phone; a hand-blocked time disappearing from the bot within one refresh interval) still need you to actually do them, not automatable. **Moved on to Phase 8 by explicit user decision (2026-11-14), same pattern as Phases 2/3/5/6** — circle back and run the two manual checks when convenient. |
+| 8 | Real phone calls | 🟨 In progress (started 2026-11-14) |
 | 9 | Dashboard, logging & deploy | ⬜ Not started |
 | 10 | Demo, docs & pilot | ⬜ Not started |
 
