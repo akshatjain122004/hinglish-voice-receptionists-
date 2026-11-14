@@ -419,12 +419,34 @@ Design choices and discoveries worth remembering, added as phases progress.
   `CalendarEventNotFoundError` (the doctor deleted it by hand) is handled by clearing `gcal_event_id`
   and falling into the same "create" branch a first-time confirmation would take, logging a warning
   first. One code path, not a special case bolted onto "update."
-- **Deliberately not wired into `app.server`'s scheduler yet.** `run_reminder_and_outbox_tick` builds
-  its WhatsApp sender from `get_settings()` every tick, and `tests/integration/test_reminder_tick.py`
-  calls that function directly — `respx.mock` safely intercepts the WhatsApp side because it's built on
-  `httpx`, but `googleapiclient` goes through `httplib2`/`urllib3`, which `respx` does not touch. Adding
-  a Calendar flush to that same tick would have made an *offline* test run a real, live call against
-  this dev machine's actual configured service account and calendar (verified working in 7.1) — a
-  direct violation of CLAUDE.md rule 6. Scheduling the calendar-channel flush is left for whichever
-  task actually wires up the 7.3 background job, so it can be reviewed together with that job's own
-  test isolation rather than retrofitted onto an existing, already-passing test.
+- **7.2→7.3: the deferred calendar-outbox flush is wired in as `run_calendar_outbox_tick`, a job
+  separate from `run_reminder_and_outbox_tick`, not folded into it.** The reason from 7.2 still holds:
+  `googleapiclient` goes through `httplib2`/`urllib3`, which `respx` does not intercept, and
+  `tests/integration/test_reminder_tick.py` calls `run_reminder_and_outbox_tick` directly with this dev
+  machine's real, working Google credentials still sitting in `.env` — folding Calendar into that tick
+  would have made an *offline* test place a real API call. `tests/integration/test_calendar_server_
+  ticks.py` covers the new ticks instead, by monkeypatching `calendar_sync.GoogleCalendarClient` itself
+  to a `FakeCalendarClient` factory, never by touching `get_settings()`'s real values.
+- **7.3: `BusyTimeCache` is a plain Python object with a module-level singleton (`busy_time_cache`),
+  read directly by `app.booking` — the same global-resource pattern `app.db`'s `engine` already uses,
+  not threaded through every call as a parameter.** `app/booking.py` already reaches into `app.db`
+  directly for its session, so a second direct global read is consistent with the file's existing
+  style rather than a new pattern. Tests reset it in an `autouse` fixture (`tests/integration/
+  test_calendar_busy.py`, `test_calendar_server_ticks.py`) the same way `tests/conftest.py`'s `db`
+  fixture resets `app.db.engine` per test, since nothing else makes that global state test-isolated.
+- **7.3: `list_busy` uses Google's freebusy API (`service.freebusy().query(...)`), not `events().list`.**
+  freebusy returns exactly the busy/free intervals `get_free_slots()` needs in one call, with no event
+  metadata to parse or filter past. The cost: freebusy has no event id, so when a reschedule's new slot
+  overlaps the appointment's *own* current (not-yet-updated) Calendar event, the cache has no way to
+  exclude "this is the same appointment, not a conflict" the way `book()`/`reschedule()`'s SQLite
+  conflict query already does with `Appointment.id != appt.id`. In practice this only bites a
+  reschedule whose new time overlaps its own old time (e.g. shifting a slot by 15 of its own 30
+  minutes) — rejected as "blocked" when it should succeed. Narrow enough, and `events().list` would
+  trade it for carrying event ids through the whole cache, so it's left as a known limitation rather
+  than fixed now; revisit if it turns out to matter in practice.
+- **7.3: a stale cache is defined by `last_error is not None`, not by "never refreshed yet."** The
+  first alternative considered was a `_stale: bool` flag defaulting `True` until the first successful
+  refresh — but that reads a brand-new, never-refreshed process (the normal state right after every
+  restart) as an error condition, when it's exactly the same fail-open default as any other empty
+  cache. `BusyTimeCache.stale` is a property computed from `last_error`, so it's only ever true after
+  an actual failed attempt, matching 7.3's own spec ("if the cache is stale (refresh failing)...").

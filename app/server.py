@@ -11,13 +11,18 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 
+from app import calendar_sync, migrations, outbox, reminders, webhook
 from app import db as db_module
-from app import migrations, outbox, reminders, webhook
+from app.booking import IST
+from app.calendar_busy_cache import busy_time_cache
 from app.config import get_settings
 from app.db import get_session
 from app.whatsapp import build_outbox_sender
 
 REMINDER_JOB_INTERVAL_SECONDS = 60
+# Phase 7 decision 2: a background refresh every 2-5 min, not a live API
+# call per check_slots. 180s sits in the middle of that range.
+CALENDAR_BUSY_REFRESH_INTERVAL_SECONDS = 180
 
 
 async def run_reminder_and_outbox_tick(*, now: datetime | None = None) -> None:
@@ -35,6 +40,46 @@ async def run_reminder_and_outbox_tick(*, now: datetime | None = None) -> None:
         await outbox.send_pending(session, sender=sender)
 
 
+def _build_calendar_client() -> calendar_sync.CalendarClient | None:
+    """None when Google Calendar isn't configured yet - both calendar tick
+    functions below skip their work rather than erroring, the same way an
+    unconfigured WhatsApp token just means `send_template` never gets
+    called, not a startup failure."""
+    settings = get_settings()
+    if not (settings.google_service_account_json and settings.google_calendar_id):
+        return None
+    return calendar_sync.GoogleCalendarClient(
+        service_account_file=settings.google_service_account_json,
+        calendar_id=settings.google_calendar_id,
+    )
+
+
+async def run_calendar_outbox_tick() -> None:
+    """Flushes the "calendar" outbox channel (BUILD_PLAN 7.2, deferred from
+    that task - see docs/architecture.md). Kept as its own job, never folded
+    into `run_reminder_and_outbox_tick`: `googleapiclient` goes through
+    `httplib2`/`urllib3`, not `httpx`, so `respx` can't intercept it the way
+    it does the WhatsApp tick - a shared tick would have made
+    `tests/integration/test_reminder_tick.py` place a real Calendar API call
+    using this machine's real configured credentials."""
+    client = _build_calendar_client()
+    if client is None:
+        return
+    sender = calendar_sync.build_outbox_sender(client)
+    with get_session() as session:
+        await outbox.send_pending(session, sender=sender, channel="calendar")
+
+
+async def run_calendar_busy_refresh_tick(*, now: datetime | None = None) -> None:
+    """Refreshes the busy-time cache `app.booking` reads from (BUILD_PLAN
+    7.3). Never called from the live voice path - only this background job
+    and tests call it directly."""
+    client = _build_calendar_client()
+    if client is None:
+        return
+    await busy_time_cache.refresh(client, now=now or datetime.now(IST))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db_module.create_all()
@@ -42,6 +87,12 @@ async def lifespan(app: FastAPI):
     scheduler = AsyncIOScheduler()
     scheduler.add_job(
         run_reminder_and_outbox_tick, "interval", seconds=REMINDER_JOB_INTERVAL_SECONDS
+    )
+    scheduler.add_job(run_calendar_outbox_tick, "interval", seconds=REMINDER_JOB_INTERVAL_SECONDS)
+    scheduler.add_job(
+        run_calendar_busy_refresh_tick,
+        "interval",
+        seconds=CALENDAR_BUSY_REFRESH_INTERVAL_SECONDS,
     )
     scheduler.start()
     app.state.scheduler = scheduler

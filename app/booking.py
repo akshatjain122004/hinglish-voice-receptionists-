@@ -13,6 +13,7 @@ import yaml
 from sqlmodel import select
 
 from app import db, outbox
+from app.calendar_busy_cache import busy_time_cache
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -29,7 +30,10 @@ WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", 
 
 
 class SlotTakenError(Exception):
-    """Raised when a slot was booked between the availability check and the booking."""
+    """Raised when a slot was booked between the availability check and the
+    booking, or (Phase 7.3) when it falls inside a manual block on the
+    clinic's Google Calendar ("Leave") - both read as "not available
+    anymore" to the caller, so one exception type covers both."""
 
 
 class InvalidBookingError(ValueError):
@@ -108,6 +112,15 @@ def get_free_slots(day: date, service: str, part_of_day: str | None = None) -> l
             )
         ).all()
     busy_ranges = [(a.start, a.end) for a in busy]
+    # Manual Calendar blocks ("Leave") (BUILD_PLAN 7.3) - read from the
+    # background-refreshed cache, never a live API call on this path (Phase
+    # 7 decision 2). Filtered to this day the same way the DB query above is
+    # filtered, since the cache spans the whole booking window.
+    busy_ranges += [
+        (b_start, b_end)
+        for b_start, b_end in busy_time_cache.busy_ranges()
+        if b_start < day_close and b_end > day_open
+    ]
 
     slots = []
     cursor = day_open
@@ -159,6 +172,8 @@ def book(
         ).first()
         if conflict:
             raise SlotTakenError(f"slot {start} is already booked")
+        if any(b_start < end and b_end > start for b_start, b_end in busy_time_cache.busy_ranges()):
+            raise SlotTakenError(f"slot {start} is blocked on the clinic calendar")
 
         appointment = db.Appointment(
             patient_name=name,
@@ -259,6 +274,11 @@ def reschedule(
         ).first()
         if conflict:
             raise SlotTakenError(f"slot {new_start} is already booked")
+        if any(
+            b_start < new_end and b_end > new_start
+            for b_start, b_end in busy_time_cache.busy_ranges()
+        ):
+            raise SlotTakenError(f"slot {new_start} is blocked on the clinic calendar")
 
         appt.start = new_start
         appt.end = new_end

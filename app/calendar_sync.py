@@ -1,10 +1,13 @@
-"""Google Calendar sync (BUILD_PLAN 7.2).
+"""Google Calendar sync (BUILD_PLAN 7.2/7.3).
 
-A bot booking shows up on the clinic's real Google Calendar, and vice versa
-(7.3 handles reading manual blocks back; this module only writes). Sync rows
-travel through the *same* notification outbox as WhatsApp (6.0b) — `app.
-booking`'s book()/cancel()/reschedule() enqueue a second row per action on
-the `"calendar"` channel, alongside the existing `"whatsapp"` one — so a
+A bot booking shows up on the clinic's real Google Calendar (`create_event`/
+`update_event`/`delete_event`, via the outbox), and a manual block on the
+clinic's Calendar shows up to the bot (`list_busy`, read by `app.
+calendar_busy_cache`'s background refresh - this module only wraps the
+Calendar API call, it doesn't cache anything itself). Sync rows travel
+through the *same* notification outbox as WhatsApp (6.0b) — `app.booking`'s
+book()/cancel()/reschedule() enqueue a second row per action on the
+`"calendar"` channel, alongside the existing `"whatsapp"` one — so a
 Calendar outage retries exactly like a WhatsApp outage, and never blocks or
 unwinds the booking itself (CLAUDE.md rule 4).
 
@@ -54,6 +57,10 @@ class CalendarClient(Protocol):
     ) -> None: ...
 
     async def delete_event(self, event_id: str) -> None: ...
+
+    async def list_busy(
+        self, *, start: datetime, end: datetime
+    ) -> list[tuple[datetime, datetime]]: ...
 
 
 class GoogleCalendarClient:
@@ -115,6 +122,21 @@ class GoogleCalendarClient:
         except HttpError as exc:
             if exc.resp.status not in (404, 410):  # already gone counts as deleted
                 raise
+
+    async def list_busy(self, *, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
+        return await asyncio.to_thread(self._list_busy_sync, start, end)
+
+    def _list_busy_sync(self, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
+        body = {
+            "timeMin": start.isoformat(),
+            "timeMax": end.isoformat(),
+            "items": [{"id": self._calendar_id}],
+        }
+        response = self._service.freebusy().query(body=body).execute()
+        busy = response["calendars"][self._calendar_id]["busy"]
+        return [
+            (datetime.fromisoformat(b["start"]), datetime.fromisoformat(b["end"])) for b in busy
+        ]
 
 
 def _event_body(summary: str, start: datetime, end: datetime) -> dict:
