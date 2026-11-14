@@ -190,9 +190,12 @@ def transfer_to_human(*, reason: str, phone: str, message: str | None = None) ->
     """Logs a `CallbackRequest` and promises a callback during clinic hours.
 
     `phone` comes from `call_tool`'s `PHONE_INJECTED_TOOLS`, never the LLM
-    (same pattern as `book_appointment`). A real transfer only comes in
-    Phase 8 (Twilio); for now this always succeeds — there's no failure mode
-    to log a callback request."""
+    (same pattern as `book_appointment`). Always logs the callback request,
+    regardless of what happens next: on a Twilio call, during clinic hours,
+    `app/voice_bot.py`'s `on_tool_call` hook (BUILD_PLAN 8.6) also forwards
+    the live call to the clinic's phone via a `should_forward_to_human`
+    check on this result - this function itself stays transport-agnostic
+    and always succeeds, there's no failure mode to log a callback request."""
     try:
         args = TransferToHumanInput(reason=reason, phone=phone, message=message)
     except ValidationError as exc:
@@ -344,8 +347,8 @@ TOOL_SCHEMAS: list[dict] = [
         "function": {
             "name": "transfer_to_human",
             "description": (
-                "Ask clinic staff to call the caller back, since a real transfer isn't "
-                "available yet. Phone is already known from the call; never ask for it."
+                "Ask clinic staff to call the caller back. Phone is already known from "
+                "the call; never ask for it."
             ),
             "parameters": {
                 "type": "object",

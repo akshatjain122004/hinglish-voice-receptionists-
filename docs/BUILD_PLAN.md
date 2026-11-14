@@ -1596,7 +1596,7 @@ Two-way availability works, all tests pass, and every timezone check passes.
 - [ ] 8.3 Cloudflare Tunnel: **already set up in Phase 6 (6.6)**. Point the Twilio number's webhook at it.
 - [x] 8.4 Pass the caller's number from Twilio into the session, replacing `placeholder_caller_phone` on this path. `Agent(caller_phone=...)` already exists from Phase 2, so this is wiring, not a redesign ("Kya isi number par WhatsApp bhej doon?").
 - [x] 8.5 End the call cleanly with Twilio's REST API by implementing the `end_call()` hook from 5.3.
-- [ ] 8.6 Human fallback: `transfer_to_human` forwards the call (TwiML `<Dial>`) to the clinic's mobile during hours. After hours, it falls back to 5.9's take-a-message flow.
+- [x] 8.6 Human fallback: `transfer_to_human` forwards the call (TwiML `<Dial>`) to the clinic's mobile during hours. After hours, it falls back to 5.9's take-a-message flow.
 - [ ] 8.7 Validate Twilio's request signature on the webhook.
 - [ ] 8.8 Write a short `docs/telephony.md` explaining how to move to an Indian number (Plivo/Exotel), including the KYC documents needed and that the number is registered under the clinic.
 - [ ] 8.9 **Phone-quality STT and VAD check** *(new)*: convert the Phase 5 `.wav` recordings to 8 kHz μ-law offline and re-run the STT sample test on them, to see whether `codemix` still gets day/time/service right on phone audio. Then re-check `VAD_STOP_SECS` and barge-in on real calls, since phone lines are noisier and quieter.
@@ -1666,12 +1666,34 @@ closure inside `run_bot()`, and nothing in this codebase runs `run_bot()` end-to
 a test yet) — `end_call()` is now a thin wrapper: log the outcome, maybe hang up for
 real, cancel the runner.
 
+**8.6:** `app/booking.py` got two more accessors next to `clinic_hours()`:
+`clinic_phone()` (reuses `clinic.yaml`'s existing `phone` field — distinct from
+`emergency_phone`, which the prompt gives out for medical emergencies, not staff
+callbacks — so no new config/data field was needed) and `is_clinic_open(now)`
+(weekly-off + hours, deliberately *not* excluding the lunch break: that's a
+booking-slot rule, not an "unreachable" one).
+
+`transfer_to_human` itself didn't need to change — it still always logs a
+`CallbackRequest` (5.9's take-a-message flow) regardless of transport, which is
+exactly the right fallback when there's no live call to forward (browser) or the
+clinic's closed. The new piece is `should_forward_to_human()` in `app/voice_bot.py`,
+a pure gating function (successful `transfer_to_human` result + a real Twilio
+call_id + clinic open now), wired into a new `on_tool_call` closure passed into
+`build_pipeline()` — `AgentProcessor` already threads `on_tool_call` through to
+`Agent.handle_turn()`, it just had nothing listening before. When the gate passes,
+it calls `twilio_calls.redirect_to_dial()` (new in 8.5, fire-and-forget via
+`asyncio.create_task` since `on_tool_call` runs synchronously) and logs
+`outcome="transferred"`.
+
 ### Automated tests
 - [x] `tests/integration/test_twiml.py`: `/twilio/voice` returns valid TwiML with the correct stream URL.
 - [ ] `tests/integration/test_twilio_signature.py`: a bad signature gets a 403 and a valid one gets a 200.
 - [x] `tests/integration/test_caller_id.py`: the caller number reaches the session and is normalised, and the placeholder is not used on the Twilio path.
 - [x] `tests/integration/test_telephony_audio.py`: an 8 kHz μ-law fixture goes through the serializer and returns PCM of the expected length.
 - [x] `tests/integration/test_end_call.py`: the 5.3 silence path calls Twilio's hang-up (mocked with `respx`).
+- [x] `tests/integration/test_transfer_to_human_twilio.py` *(added, not originally listed)*: `should_forward_to_human` only forwards for the right tool, a successful result, a real Twilio call, and clinic-open hours.
+- [x] `tests/unit/test_booking.py` additions: `clinic_phone()` and `is_clinic_open()` (weekly-off day, before/after hours, during the lunch break).
+- [x] `tests/unit/test_twilio_calls.py` *(added, not originally listed)*: `hang_up`/`redirect_to_dial` POST the right URL/body/auth (mocked with `respx`), and swallow failures without raising.
 
 ### Manual checks
 - [ ] **10 real phone calls** (you plus friends, on different networks). Record booking success, latency, false interruptions and echo for each.

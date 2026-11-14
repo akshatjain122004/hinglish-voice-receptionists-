@@ -58,7 +58,7 @@ from pipecat.workers.runner import WorkerRunner
 
 from app import twilio_calls
 from app.agent import Agent, SarvamLLMClient, fallback_message
-from app.booking import InvalidBookingError, normalize_phone
+from app.booking import IST, InvalidBookingError, clinic_phone, is_clinic_open, normalize_phone
 from app.config import get_settings
 from app.db import CallLog, get_session
 from app.metrics import TurnTracker, ensure_file_sink
@@ -146,6 +146,24 @@ async def hang_up_if_telephony(
         await twilio_calls.hang_up(
             call_data.call_id, account_sid=account_sid, auth_token=auth_token
         )
+
+
+def should_forward_to_human(
+    name: str, result: dict[str, Any], call_data: CallData | None, *, now: datetime
+) -> bool:
+    """BUILD_PLAN 8.6: forward a live call to the clinic's phone only for a
+    successful `transfer_to_human` call, on a real Twilio call (there's
+    nothing to `<Dial>` on a browser session), while the clinic is actually
+    open to take it. Otherwise the tool's own unconditional `CallbackRequest`
+    logging is already the right fallback (5.9's take-a-message flow) -
+    nothing extra to do here."""
+    return (
+        name == "transfer_to_human"
+        and result.get("ok") is True
+        and call_data is not None
+        and bool(call_data.call_id)
+        and is_clinic_open(now)
+    )
 
 
 def caller_phone_from_call_data(call_data: CallData | None) -> str | None:
@@ -670,6 +688,24 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments) -> Non
         if runner is not None:
             await runner.cancel()
 
+    def on_tool_call(name: str, arguments: dict[str, Any], result: dict[str, Any]) -> None:
+        """BUILD_PLAN 8.6: `transfer_to_human` always logs a `CallbackRequest`
+        (the 5.9 take-a-message flow) on its own - this only adds the live
+        forward, during clinic hours, on a real Twilio call. Fired as a
+        background task: `on_tool_call` runs synchronously inside
+        `Agent.handle_turn()`, which must not block on a REST call."""
+        if should_forward_to_human(name, result, runner_args.call_data, now=datetime.now(IST)):
+            call_logger.end(outcome="transferred")
+            assert runner_args.call_data is not None  # guaranteed by should_forward_to_human
+            asyncio.create_task(
+                twilio_calls.redirect_to_dial(
+                    runner_args.call_data.call_id,
+                    clinic_phone(),
+                    account_sid=settings.twilio_account_sid,
+                    auth_token=settings.twilio_auth_token,
+                )
+            )
+
     async with aiohttp.ClientSession() as session:
         stt = SarvamSTTService(api_key=settings.sarvam_api_key, mode="codemix")
         tts = SarvamHttpTTSService(
@@ -688,6 +724,7 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments) -> Non
             tts=tts,
             session_id=runner_args.session_id,
             on_turn=call_logger.record_turn,
+            on_tool_call=on_tool_call,
             turn_tracker=turn_tracker,
             end_call=end_call,
         )

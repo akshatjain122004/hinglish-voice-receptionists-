@@ -146,6 +146,35 @@ def test_clinic_hours_returns_open_and_close_from_clinic_yaml():
     assert booking.clinic_hours() == {"open": "10:00", "close": "20:00"}
 
 
+def test_clinic_phone_returns_the_clinics_own_number_from_clinic_yaml():
+    assert booking.clinic_phone() == "+919829000000"
+
+
+class TestIsClinicOpen:
+    """BUILD_PLAN 8.6: whether to forward a live call or fall back to the
+    take-a-message flow. 2026-11-10 is a Monday; 2026-11-15 is a Sunday, the
+    clinic's weekly off."""
+
+    def test_true_during_opening_hours(self):
+        assert booking.is_clinic_open(_dt(10, 0)) is True
+        assert booking.is_clinic_open(_dt(19, 59)) is True
+
+    def test_true_during_the_lunch_break(self):
+        # Lunch (14:00-15:00) is a booking-slot rule, not an "unreachable" one.
+        assert booking.is_clinic_open(_dt(14, 30)) is True
+
+    def test_false_before_opening(self):
+        assert booking.is_clinic_open(_dt(9, 59)) is False
+
+    def test_false_at_and_after_closing(self):
+        assert booking.is_clinic_open(_dt(20, 0)) is False
+        assert booking.is_clinic_open(_dt(21, 0)) is False
+
+    def test_false_on_the_weekly_off_day(self):
+        sunday = datetime(2026, 11, 15, 12, 0, tzinfo=IST)
+        assert booking.is_clinic_open(sunday) is False
+
+
 def test_find_by_phone_returns_only_confirmed_upcoming_appointments(db):
     start = _dt(11, 0)
     booking.book("+919829012345", "Ravi", "cleaning", start, now=NOW)

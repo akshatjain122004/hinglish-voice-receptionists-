@@ -77,6 +77,28 @@ def clinic_hours() -> dict[str, str]:
     return _load_clinic()["hours"]
 
 
+def clinic_phone() -> str:
+    """The clinic's own number (BUILD_PLAN 8.6), for forwarding a live call
+    to a human — distinct from `emergency_phone`, which the prompt gives out
+    for medical emergencies, not staff callbacks."""
+    return _load_clinic()["phone"]
+
+
+def is_clinic_open(now: datetime) -> bool:
+    """Whether `now` (timezone-aware) falls on a working day within opening
+    hours (BUILD_PLAN 8.6: forward a live call only when someone's actually
+    there to answer; outside that, fall back to the take-a-message flow).
+    Doesn't exclude the lunch break - that's a *booking-slot* rule, lunch
+    doesn't mean the clinic itself, or whoever holds its forwarding number,
+    is unreachable."""
+    clinic = _load_clinic()
+    if WEEKDAYS[now.weekday()] == clinic["weekly_off"]:
+        return False
+    open_time = _parse_time(clinic["hours"]["open"])
+    close_time = _parse_time(clinic["hours"]["close"])
+    return open_time <= now.time() < close_time
+
+
 def _service_duration(clinic: dict, service: str) -> timedelta:
     if service not in clinic["services"]:
         raise InvalidBookingError(f"unknown service: {service}")
