@@ -39,7 +39,7 @@
 | 4 | Voice in the browser | ✅ Complete (2026-11-13) — STT sample test's 10 real recordings done, 9/10 |
 | 5 | Hinglish + latency hardening | 🟨 All tasks done except 5.12 (conditional, not needed — see its note) and all automated/manual checks done; gate not formally met — latency p50/p95 are over target, but tonight's p95 looks like a bad-API-night artifact, not a true number. **Plan: re-measure on a calmer night before deciding whether to tune code or revise the target.** |
 | 6 | WhatsApp confirmations & reminders | 🟨 6.0/6.1/6.3/6.4/6.5/6.6 done, including a real Meta-verified webhook; `DEV_CALLER_PHONE` set. Gate not formally met — 6.2's templates still `PENDING` Meta review as of 2026-11-14, so no real message has been sent yet. **Moved on to Phase 7 by explicit user decision (2026-11-14), same pattern as Phases 2/3/5** — template approval is outside anyone's control; circle back once Meta approves them. |
-| 7 | Google Calendar sync | 🟨 In progress (started 2026-11-14) |
+| 7 | Google Calendar sync | 🟨 All 5 tasks (7.1–7.5) done and all automated tests pass as of 2026-11-14, including the live-test file (written, not run). Gate not formally met yet: the two **manual checks** (a voice booking showing up in Calendar on your phone; a hand-blocked time disappearing from the bot within one refresh interval) need you to actually do them — not automatable. |
 | 8 | Real phone calls | ⬜ Not started |
 | 9 | Dashboard, logging & deploy | ⬜ Not started |
 | 10 | Demo, docs & pilot | ⬜ Not started |
@@ -1562,15 +1562,16 @@ All WhatsApp tests pass, a real message arrives, a WhatsApp failure never breaks
   - If the cache is stale (refresh failing), keep serving the last good snapshot and log it.
   - **Done 2026-11-14**: `app/calendar_busy_cache.py`'s `BusyTimeCache` (singleton `busy_time_cache`), refreshed every 180s by `app.server.run_calendar_busy_refresh_tick` via `CalendarClient.list_busy` (freebusy API). `get_free_slots()` merges its ranges into the existing DB busy-check; `book()`/`reschedule()` reject a slot inside one with `SlotTakenError`. A failed refresh logs and keeps serving the last good snapshot (`BusyTimeCache.stale`), never raises. Also added `run_calendar_outbox_tick` (the 7.2 calendar-channel flush, deferred at the time for test-isolation reasons - see `docs/architecture.md`), now wired into the scheduler alongside it. Known limitation: rescheduling to a time overlapping the appointment's *own* current Calendar event can be rejected as "blocked" (`list_busy` can't tell one event from another) - see `docs/architecture.md`.
 - [x] 7.4 SQLite stays the source of truth for bot bookings. Calendar sync runs in the background with retries. **Already true as of 7.2** — same outbox/retry mechanism as WhatsApp (6.0b), see `tests/integration/test_calendar_failure.py`.
-- [ ] 7.5 Use the `Asia/Kolkata` timezone everywhere and store times as timezone-aware datetimes.
+- [x] 7.5 Use the `Asia/Kolkata` timezone everywhere and store times as timezone-aware datetimes.
   - **Audit first:** Phase 1's code and tests use naive datetimes (e.g. `datetime(2026, 11, 10, 17, 30)`). Decide where the boundary is (convert at input/output, store aware) and migrate existing rows as IST through 6.0a. Expect a lot of test fixtures to change; do it as its own commit.
+  - **Audited 2026-11-14 — the premise didn't hold, so the task shrank to match what was actually found, not what the plan assumed:** zero naive `datetime(...)` construction anywhere in `app/`, `scripts/`, or `dashboard/` (an AST scan confirmed it) — `booking.py`/`timeparse.py` already thread an aware `now`/`IST` through everything. SQLModel also auto-generates `DateTime(timezone=True)` for every `datetime`-typed column, so every real row in `data/app.db` (checked directly, not assumed) already round-trips as aware UTC with sensible IST-equivalent clinic-hours times — there is nothing to migrate. The **only** naive datetimes anywhere were `tests/unit/test_timeparse.py`'s own fixtures (`NOW` + 35 expected values) — fixed to `tzinfo=IST`, matching every other test file and CLAUDE.md's own testing-expectations example. No migration function was added, since none has anything to do. See `docs/architecture.md`.
 
 ### Automated tests
 - [x] `tests/unit/test_calendar_mapping.py`: Appointment ↔ event mapping (create/update/delete, and recreate-after-hand-deletion). Timezone checks specifically are 7.5's job, not repeated here.
 - [x] `tests/integration/test_calendar_busy.py` (mocked API): a manually blocked 17:00–18:00 removes those slots, and `book()`/`reschedule()` refuse a blocked slot even if the LLM asks for it. Plus `tests/unit/test_calendar_busy_cache.py` (refresh/staleness) and `tests/integration/test_calendar_server_ticks.py` (the new scheduler ticks, configured and unconfigured).
 - [x] `tests/integration/test_calendar_failure.py`: a Calendar API error doesn't block the booking, and the event is queued for retry.
-- [ ] `tests/unit/test_timezone_migration.py`: naive rows become aware IST with the same wall-clock time.
-- [ ] `live` test: create and delete a real event on a test calendar.
+- [x] ~~`tests/unit/test_timezone_migration.py`: naive rows become aware IST with the same wall-clock time.~~ Not written — the 7.5 audit found no naive rows anywhere to write a migration test for (see 7.5's own note above).
+- [x] `live` test: create and delete a real event on a test calendar. `tests/integration/test_calendar_live.py`, `@pytest.mark.live` (deselected by default per CLAUDE.md rule 7) — **written, not run**, per CLAUDE.md rule 7 ("don't run live tests... unless asked").
 
 ### Manual checks
 - [ ] A voice booking appears in Google Calendar on your phone.

@@ -450,3 +450,19 @@ Design choices and discoveries worth remembering, added as phases progress.
   restart) as an error condition, when it's exactly the same fail-open default as any other empty
   cache. `BusyTimeCache.stale` is a property computed from `last_error`, so it's only ever true after
   an actual failed attempt, matching 7.3's own spec ("if the cache is stale (refresh failing)...").
+- **7.5: the "migrate existing rows as IST" premise didn't hold, audited rather than assumed.** An AST
+  scan of every `.py` file under `app/`, `scripts/` and `dashboard/` found zero naive `datetime(...)`
+  construction anywhere — `booking.py`/`timeparse.py` already thread an aware `now`/`IST` through every
+  call path, going back further than this phase. Separately, SQLModel auto-generates `DateTime(
+  timezone=True)` for every `datetime`-typed column (`Appointment.__table__.c.start.type.timezone ==
+  True`, checked directly) — SQLAlchemy's own emulation for backends without native tz-aware storage,
+  which converts an aware value to UTC on write and reattaches UTC tzinfo on read, preserving the true
+  instant regardless of which tzinfo the caller originally used. Reading every real row in `data/
+  app.db` directly confirmed this: all 19 existing appointments round-trip as aware UTC, and converting
+  back to IST lands every one inside the clinic's actual 10:00–20:00 hours — proof they were written as
+  correctly-converted aware IST values the whole time, not naive wall-clock strings silently
+  mislabelled. There was nothing to migrate. The only naive datetimes anywhere were `tests/unit/
+  test_timeparse.py`'s own fixtures (`NOW` plus 35 expected values) — a test-only inconsistency with
+  every other test file's `tzinfo=IST` convention, not a production or data bug — fixed by adding
+  `tzinfo=IST` throughout that one file. No migration function, and no `test_timezone_migration.py`,
+  since neither has anything to do; see `docs/BUILD_PLAN.md`'s 7.5 note for the full audit trail.
