@@ -204,6 +204,99 @@ async def test_stream_chat_yields_nothing_without_raising_when_every_line_is_unp
 
 @pytest.mark.asyncio
 @respx.mock
+async def test_stream_chat_retries_once_after_a_timeout_before_any_output():
+    """2026-11-18 Pipecat manual test: Sarvam's chat-completions API hung
+    with zero bytes back for a full 60s (the old default timeout), leaving
+    the caller in dead air. A single retry after a much shorter timeout
+    recovers from a transient hang without waiting anywhere near that long."""
+    route = respx.post("https://api.sarvam.ai/v2/chat/completions")
+    route.side_effect = [
+        httpx.ReadTimeout("boom"),
+        httpx.Response(
+            200, text=_sse(json.dumps({"choices": [{"delta": {"content": "ok"}}]}), "[DONE]")
+        ),
+    ]
+    client = SarvamLLMClient(api_key="fake-key")
+
+    deltas = [
+        d async for d in client.stream_chat(messages=[{"role": "user", "content": "hi"}], tools=[])
+    ]
+
+    assert deltas == [ChatDelta(content="ok")]
+    assert route.call_count == 2
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_stream_chat_gives_up_after_the_retry_also_times_out():
+    route = respx.post("https://api.sarvam.ai/v2/chat/completions")
+    route.side_effect = [httpx.ReadTimeout("boom"), httpx.ReadTimeout("boom again")]
+    client = SarvamLLMClient(api_key="fake-key")
+
+    with pytest.raises(httpx.ReadTimeout):
+        async for _ in client.stream_chat(messages=[{"role": "user", "content": "hi"}], tools=[]):
+            pass
+
+    assert route.call_count == 2
+
+
+class _PartialThenFailStream(httpx.AsyncByteStream):
+    """A fake AsyncByteStream: yields real bytes, then blows up mid-read -
+    models a connection that dies after some of the response already
+    arrived, as opposed to a hang before any bytes come back."""
+
+    def __init__(self, parts: list[bytes], exc: Exception) -> None:
+        self._parts = parts
+        self._exc = exc
+
+    async def __aiter__(self):
+        for part in self._parts:
+            yield part
+        raise self._exc
+
+    async def aclose(self) -> None:
+        return None
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_does_not_retry_once_content_has_already_streamed():
+    """Retrying after real output has already reached the caller would
+    duplicate or corrupt the reply, so a failure past that point must
+    propagate instead of starting a fresh request."""
+    call_count = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_count
+        call_count += 1
+        body = _sse(json.dumps({"choices": [{"delta": {"content": "partial"}}]})).encode()
+        return httpx.Response(
+            200, stream=_PartialThenFailStream([body], httpx.ReadTimeout("boom mid-stream"))
+        )
+
+    client = SarvamLLMClient(api_key="fake-key", transport=httpx.MockTransport(handler))
+
+    seen: list[ChatDelta] = []
+    with pytest.raises(httpx.ReadTimeout):
+        async for delta in client.stream_chat(
+            messages=[{"role": "user", "content": "hi"}], tools=[]
+        ):
+            seen.append(delta)
+
+    assert seen == [ChatDelta(content="partial")]
+    assert call_count == 1
+
+
+def test_default_timeout_is_well_under_a_minute():
+    """The old 60s default left the caller in total dead air on a hang
+    (see the retry tests above) - a voice call can't afford to wait anywhere
+    near that long before giving up and retrying."""
+    client = SarvamLLMClient(api_key="fake-key")
+
+    assert client._timeout <= 20.0
+
+
+@pytest.mark.asyncio
+@respx.mock
 async def test_stream_chat_sends_stream_true_and_auth_headers():
     route = respx.post("https://api.sarvam.ai/v2/chat/completions").mock(
         return_value=httpx.Response(

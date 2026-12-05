@@ -82,19 +82,48 @@ class SarvamLLMClient:
         *,
         model: str = "sarvam-105b",
         base_url: str = "https://api.sarvam.ai/v2",
-        timeout: float = 60.0,
+        # A 2026-11-18 Pipecat manual test hit a real httpx.ReadTimeout after
+        # the *old* 60s default - a caller can't be left in dead air for a
+        # full minute. 15s plus one retry (below) fails much faster while
+        # still tolerating a slow-but-real response.
+        timeout: float = 15.0,
+        max_retries: int = 1,
+        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._api_key = api_key
         self._model = model
         self._base_url = base_url.rstrip("/")
         self._timeout = timeout
+        self._max_retries = max_retries
+        self._transport = transport
 
     async def stream_chat(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
     ) -> AsyncIterator[ChatDelta]:
+        # Retries only a request that failed before any delta reached the
+        # caller. Once real content has streamed, a retry would replay or
+        # duplicate it, so a failure past that point always propagates
+        # instead (tests/unit/test_sarvam_llm_client.py covers both cases).
+        for attempt in range(self._max_retries + 1):
+            yielded_any = False
+            try:
+                async for delta in self._stream_once(messages, tools):
+                    yielded_any = True
+                    yield delta
+                return
+            except (httpx.TimeoutException, httpx.ConnectError):
+                if yielded_any or attempt == self._max_retries:
+                    raise
+                logger.warning(
+                    f"Sarvam stream_chat() attempt {attempt + 1} failed before any output; retrying"
+                )
+
+    async def _stream_once(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> AsyncIterator[ChatDelta]:
         yielded_any = False
         async with (
-            httpx.AsyncClient(timeout=self._timeout) as client,
+            httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client,
             client.stream(
                 "POST",
                 f"{self._base_url}/chat/completions",
@@ -212,7 +241,31 @@ class Agent:
             content_buffer = ""
             saw_tool_call_delta = False
 
-            async for delta in self.llm.stream_chat(history, tools.TOOL_SCHEMAS):
+            # Found during a 2026-11-18 Pipecat manual test: Sarvam's chat-
+            # completions API can hang with zero bytes back for a long time
+            # (a real httpx.ReadTimeout took 60s). Only a slow *tool* call had
+            # a filler (above); a slow or stalled LLM stream left the caller
+            # in total dead air. Same "don't cancel, just stop waiting
+            # silently" pattern as the tool-call filler: the pending
+            # `__anext__()` is never cancelled, so a slow-but-eventually-
+            # successful response still comes through after the filler plays.
+            stream = self.llm.stream_chat(history, tools.TOOL_SCHEMAS).__aiter__()
+            first_delta = True
+            while True:
+                next_task = asyncio.ensure_future(stream.__anext__())
+                if first_delta and not filler_fired and on_slow_tool is not None:
+                    done, _pending = await asyncio.wait(
+                        {next_task}, timeout=self.filler_threshold_secs
+                    )
+                    if next_task not in done:
+                        filler_fired = True
+                        await on_slow_tool(detect_lang(user_text))
+                first_delta = False
+                try:
+                    delta = await next_task
+                except StopAsyncIteration:
+                    break
+
                 if delta.tool_call_deltas:
                     saw_tool_call_delta = True
                     for tool_call_delta in delta.tool_call_deltas:

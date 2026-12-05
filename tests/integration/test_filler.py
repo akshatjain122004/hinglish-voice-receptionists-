@@ -12,6 +12,7 @@ blocking call doesn't freeze the event loop or the filler timer).
 
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import datetime
 
@@ -20,6 +21,7 @@ import pytest
 from app import tools as tools_module
 from app.agent import Agent, LLMResponse, ToolCall
 from app.booking import IST
+from app.llm_streaming import ChatDelta, ToolCallDelta
 from tests.fixtures.fake_llm import FakeLLM
 
 NOW = datetime(2026, 11, 9, 10, 0, tzinfo=IST)
@@ -122,6 +124,73 @@ async def test_two_slow_rounds_in_one_turn_still_fire_only_one_filler(monkeypatc
         now=NOW,
         filler_threshold_secs=THRESHOLD,
     )
+    reply = await agent.handle_turn("call-1", "kal slot hai?", on_slow_tool=on_slow_tool)
+
+    assert len(fired) == 1
+    assert reply == "Yahan hai."
+
+
+class _SlowStartLLM:
+    """A stream_chat() that sleeps before its first delta, modelling Sarvam's
+    chat-completions API hanging (the 2026-11-18 Pipecat manual test: a 60s
+    httpx.ReadTimeout with zero bytes back left the caller in dead air for
+    a full minute, since only slow *tool* calls had a filler)."""
+
+    def __init__(self, delay: float, deltas: list[ChatDelta]) -> None:
+        self._delay = delay
+        self._deltas = deltas
+
+    async def stream_chat(self, messages, tools):
+        await asyncio.sleep(self._delay)
+        for delta in self._deltas:
+            yield delta
+
+
+@pytest.mark.asyncio
+async def test_slow_llm_start_fires_filler_before_the_answer():
+    fired: list[str] = []
+
+    async def on_slow_tool(lang: str) -> None:
+        fired.append(lang)
+
+    agent = Agent(
+        _SlowStartLLM(0.15, [ChatDelta(content="Yahan hai.")]),
+        now=NOW,
+        filler_threshold_secs=THRESHOLD,
+    )
+    reply = await agent.handle_turn("call-1", "kal slot hai?", on_slow_tool=on_slow_tool)
+
+    assert fired == ["hi"]
+    assert reply == "Yahan hai."
+
+
+@pytest.mark.asyncio
+async def test_slow_llm_start_and_a_later_slow_tool_still_fire_only_one_filler(monkeypatch):
+    monkeypatch.setattr(
+        tools_module, "call_tool", lambda *a, **k: (time.sleep(0.15), {"ok": True})[1]
+    )
+    fired: list[str] = []
+
+    async def on_slow_tool(lang: str) -> None:
+        fired.append(lang)
+
+    class SlowThenToolCallLLM:
+        def __init__(self) -> None:
+            self._calls = 0
+
+        async def stream_chat(self, messages, tools):
+            self._calls += 1
+            if self._calls == 1:
+                await asyncio.sleep(0.15)
+                yield ChatDelta(
+                    tool_call_deltas=[
+                        ToolCallDelta(index=0, id="1", name="check_slots", arguments_fragment="{}")
+                    ]
+                )
+            else:
+                yield ChatDelta(content="Yahan hai.")
+
+    agent = Agent(SlowThenToolCallLLM(), now=NOW, filler_threshold_secs=THRESHOLD)
     reply = await agent.handle_turn("call-1", "kal slot hai?", on_slow_tool=on_slow_tool)
 
     assert len(fired) == 1
