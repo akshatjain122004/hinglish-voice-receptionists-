@@ -100,7 +100,10 @@ async def test_stream_chat_skips_done_but_captures_the_usage_trailer():
     body = _sse(
         json.dumps({"choices": [{"delta": {"content": "ok"}}]}),
         json.dumps(
-            {"choices": [], "usage": {"prompt_tokens": 42, "completion_tokens": 8, "total_tokens": 50}}
+            {
+                "choices": [],
+                "usage": {"prompt_tokens": 42, "completion_tokens": 8, "total_tokens": 50},
+            }
         ),
         "[DONE]",
     )
