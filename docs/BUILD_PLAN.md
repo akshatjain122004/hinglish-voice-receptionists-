@@ -38,7 +38,7 @@
 | 3 | FAQ RAG | 🟨 Code complete, gate not formally met — see note below; moved on by explicit user decision |
 | 4 | Voice in the browser | ✅ Complete (2026-11-13) — STT sample test's 10 real recordings done, 9/10 |
 | 5 | Hinglish + latency hardening | 🟨 All tasks done except 5.12 (conditional, not needed — see its note) and all automated/manual checks done; gate not formally met — latency p50/p95 are over target, but tonight's p95 looks like a bad-API-night artifact, not a true number. **Plan: re-measure on a calmer night before deciding whether to tune code or revise the target.** |
-| 6 | WhatsApp confirmations & reminders | 🟨 6.0/6.1/6.3/6.4/6.5/6.6 done, including a real Meta-verified webhook; `DEV_CALLER_PHONE` set. Gate not formally met — 6.2's templates still `PENDING` Meta review as of 2026-11-14, so no real message has been sent yet. **Moved on to Phase 7 by explicit user decision (2026-11-14), same pattern as Phases 2/3/5** — template approval is outside anyone's control; circle back once Meta approves them. |
+| 6 | WhatsApp confirmations & reminders | 🟨 All 7 tasks (6.0–6.6) done, including a real Meta-verified webhook, `DEV_CALLER_PHONE` set, and (2026-11-15) **templates APPROVED by Meta** — the one blocker that was outside anyone's control is now cleared. Gate still not formally met: the `live` test (a real confirmation send) and both manual checks (voice booking → real WhatsApp message; restart-survives-outbox) haven't been run yet — just need a fresh `WHATSAPP_TOKEN` and the go-ahead to send a real message. |
 | 7 | Google Calendar sync | ✅ Complete (2026-11-14) — all 5 tasks, all automated tests, and (circled back from Phase 8 the same day) both manual checks: a real test booking appeared in Calendar on the user's phone and cleanly deleted on cancel; a hand-blocked 17:00–18:00 slot was correctly excluded by `get_free_slots()` after a real cache refresh. |
 | 8 | Real phone calls | 🟨 All code tasks (8.1–8.7) and docs (8.8) done, with automated tests, as of 2026-11-14. 8.9 (phone-quality STT/VAD re-check) and 8.10 (echo check) need real audio hardware/judgement, and all of the Phase 8 **manual checks** (10 real calls, human-forward call, after-hours call, `latency_report.py`) need you to actually do them — deferred by explicit user decision (2026-11-14), same pattern as Phases 2/3/5/6/7: circle back to 8.9/8.10 and the manual checks/gate when convenient. |
 | 9 | Dashboard, logging & deploy | ⬜ Not started |
@@ -1389,13 +1389,14 @@ revising or the numbers hold up on their own.
   needed for 6.2's template review or 6.4's send-template wiring, only for the eventual "book by
   voice, get a real WhatsApp message" manual check.
 
-- [ ] 6.2 Create and get approval for **utility** templates:
+- [x] 6.2 Create and get approval for **utility** templates:
   - `appointment_confirmation` (name, service, date, time, clinic)
   - `appointment_reminder`
   - `appointment_cancelled`
   - (`appointment_rescheduled` too, or reuse confirmation with "updated" wording; decide while writing them)
 
-  **Submitted 2026-11-14, awaiting Meta's review (status: PENDING for all three).** Per user
+  **Approved by Meta, 2026-11-15 (confirmed by the user in WhatsApp Manager).** All three templates
+  are now `APPROVED`/active — the last blocker on Phase 6's own gate. Submitted 2026-11-14. Per user
   decision, submitted via the Graph API (`scripts/submit_whatsapp_templates.py`) rather than through
   WhatsApp Manager by hand. **Decided `appointment_rescheduled` reuses `appointment_confirmation`**
   rather than a fourth template/approval — a reschedule's message is just "your appointment is
@@ -1533,10 +1534,10 @@ revising or the numbers hold up on their own.
   - a booking whose transaction rolls back (`SlotTakenError`) enqueues **nothing**.
 - [x] `tests/integration/test_reminders.py`: with a frozen clock, the reminder is sent at T-3h and never twice, including across a simulated restart.
 - [x] `tests/integration/test_webhook.py`: verification handshake works and status updates are stored.
-- [ ] `live` test: send a real confirmation to your verified number. *(Not run — needs an approved template, still PENDING on Meta's side, and CLAUDE.md's "don't run live tests/sends unless asked" rule.)*
+- [ ] `live` test: send a real confirmation to your verified number. *(Unblocked as of 2026-11-15 — templates are now APPROVED and `DEV_CALLER_PHONE` is set — but not run yet: needs a fresh `WHATSAPP_TOKEN` (the 24h temp token keeps expiring) and CLAUDE.md's "don't run live tests/sends unless asked" rule means this needs an explicit go-ahead.)*
 
 ### Manual checks
-- [ ] Book by voice (with `DEV_CALLER_PHONE` set), and the confirmation arrives on your phone within 10 seconds. *(Blocked: `DEV_CALLER_PHONE` still unset, and templates aren't approved yet.)*
+- [ ] Book by voice (with `DEV_CALLER_PHONE` set), and the confirmation arrives on your phone within 10 seconds. *(Unblocked — `DEV_CALLER_PHONE` is set (in `.env`) and templates are approved — just not run yet.)*
 - [ ] Kill the server between booking and sending, restart it, and the message still goes out. *(The underlying guarantee — `reminder_sent_at`/outbox state is DB-backed, not in-memory — is what `tests/integration/test_reminders.py::test_survives_a_simulated_restart` already proves; the literal manual check, against the real process, hasn't been run.)*
 
 ### ✅ Phase complete when
