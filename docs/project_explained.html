@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hinglish Voice Receptionist - Full Project Explainer</title>
+<style>
+:root{--bg:#fbfaf7;--panel:#fff;--ink:#1d1d1b;--mute:#615f58;--line:#e3e0d6;--accent:#0f6b5c;--accent-bg:#e4f3ef;--warn:#8a5a00;--warn-bg:#fff3d6;--code:#f1efe8;--q:#2b4c9b;--q-bg:#e9eefb}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15161a;--panel:#1d1f25;--ink:#ecebe6;--mute:#a4a29a;--line:#32343c;--accent:#5fcfb8;--accent-bg:#183630;--warn:#f0c26a;--warn-bg:#3a2f14;--code:#262830;--q:#9db7ff;--q-bg:#1f2640}}
+:root[data-theme="dark"]{--bg:#15161a;--panel:#1d1f25;--ink:#ecebe6;--mute:#a4a29a;--line:#32343c;--accent:#5fcfb8;--accent-bg:#183630;--warn:#f0c26a;--warn-bg:#3a2f14;--code:#262830;--q:#9db7ff;--q-bg:#1f2640}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.layout{display:flex;max-width:1280px;margin:0 auto}
+nav{position:sticky;top:0;align-self:flex-start;height:100vh;overflow:auto;width:270px;flex:none;padding:20px 14px;border-right:1px solid var(--line);font-size:14px}
+nav h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:18px 0 6px}
+nav a{display:block;color:var(--ink);text-decoration:none;padding:4px 8px;border-radius:6px}
+nav a:hover{background:var(--accent-bg);color:var(--accent)}
+main{flex:1;min-width:0;padding:28px 36px 80px}
+h1{font-size:2rem;margin:0 0 6px;line-height:1.2}
+h2.sec{font-size:1.55rem;margin:54px 0 10px;padding-top:14px;border-top:2px solid var(--line)}
+h3{font-size:1.15rem;margin:28px 0 6px}
+h4{font-size:1rem;margin:18px 0 4px;color:var(--accent)}
+p{margin:8px 0}
+.lead{color:var(--mute);font-size:1.05rem}
+code{background:var(--code);padding:1px 6px;border-radius:4px;font:13.5px/1.4 ui-monospace,Consolas,monospace}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow:auto;font:13px/1.5 ui-monospace,Consolas,monospace;border:1px solid var(--line)}
+pre code{background:none;padding:0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14.5px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+.box{border-radius:10px;padding:12px 16px;margin:14px 0;border:1px solid var(--line);background:var(--panel)}
+.box.say{background:var(--accent-bg);border-color:transparent}
+.box.warn{background:var(--warn-bg);border-color:transparent}
+.box b.t{display:block;font-size:12px;letter-spacing:.07em;text-transform:uppercase;margin-bottom:2px}
+.box.say b.t{color:var(--accent)}.box.warn b.t{color:var(--warn)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:14px 0}
+.flow span.n{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13.5px}
+.flow span.n.k{border-color:var(--accent);background:var(--accent-bg)}
+.flow i{color:var(--mute);font-style:normal}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:0}
+details>summary{cursor:pointer;padding:12px 16px;font-weight:600;color:var(--q);list-style:none}
+details>summary::before{content:"Q  ";background:var(--q-bg);color:var(--q);border-radius:4px;padding:1px 6px;font-size:12px;margin-right:8px}
+details[open]>summary{border-bottom:1px solid var(--line)}
+details .a{padding:4px 16px 12px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 6px}
+input[type=search]{flex:1;min-width:220px;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit}
+button{padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;cursor:pointer}
+.pill{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--accent-bg);color:var(--accent);margin-right:4px}
+.pill.w{background:var(--warn-bg);color:var(--warn)}
+@media (max-width:860px){nav{display:none}main{padding:20px 16px 60px}}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <strong>Contents</strong>
+  <h2>Big picture</h2>
+  <a href="#pitch">30-second pitch</a>
+  <a href="#problem">Problem &amp; scope</a>
+  <a href="#flow">End-to-end call flow</a>
+  <a href="#stack">Tech stack &amp; why</a>
+  <h2>How it works</h2>
+  <a href="#voice">Voice: speech in, speech out</a>
+  <a href="#brain">The brain: how it decides</a>
+  <a href="#tools">The 6 tools</a>
+  <a href="#booking">Booking engine</a>
+  <a href="#time">Hinglish time parsing</a>
+  <a href="#rag">FAQ / RAG</a>
+  <a href="#speech">Speech normalisation</a>
+  <a href="#latency">Latency work</a>
+  <a href="#conv">Barge-in, silence, filler</a>
+  <a href="#notify">WhatsApp, Calendar, outbox</a>
+  <a href="#phone">Real phone calls (Twilio)</a>
+  <h2>Reference</h2>
+  <a href="#files">Every file explained</a>
+  <a href="#data">Database tables</a>
+  <a href="#testing">Testing &amp; evals</a>
+  <a href="#rules">Non-negotiable rules</a>
+  <a href="#bugs">Real bugs we hit</a>
+  <a href="#status">Honest status</a>
+  <h2>Interview prep</h2>
+  <a href="#qa">Interview Q&amp;A</a>
+  <a href="#cheat">Cheat sheet / numbers</a>
+</nav>
+
+<main>
+<h1>Hinglish Voice Receptionist</h1>
+<p class="lead">A complete walkthrough of the project: what it is, how every piece works, what each file contains, and why each decision was made. Written so you can explain it to an interviewer and defend the choices.</p>
+<div class="box warn"><b class="t">How to read the "why" answers</b>
+Where a decision is recorded in the repo (<code>docs/architecture.md</code>, code comments, <code>BUILD_PLAN.md</code>) I say so. Where the answer is general engineering reasoning (for example "why not Google STT") it is labelled <span class="pill w">reasoning</span>, because the repo never benchmarked those alternatives. Don't claim you benchmarked something you didn't; interviewers probe that.</div>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="pitch">1. The 30-second pitch</h2>
+<div class="box say"><b class="t">Say this</b>
+"I built an AI receptionist that answers a small clinic's phone in Hindi, English or Hinglish. A caller speaks; Silero voice-activity detection finds where they stopped; Sarvam's speech-to-text turns it into text; an LLM with six tools decides what to do (check slots, book, cancel, reschedule, answer an FAQ, hand off to a human); and Sarvam's text-to-speech talks back. The important design choice is that the LLM never invents facts. Availability and booking are plain Python with database transactions, the LLM only calls them. WhatsApp confirmations and Google Calendar sync run through a transactional outbox so a failed side effect can never break a booking."</div>
+<ul>
+<li><b>Pilot customer:</b> a dental clinic in Udaipur (placeholder data: "Mehta Dental Clinic").</li>
+<li><b>Language:</b> Python 3.11. <b>Voice framework:</b> Pipecat. <b>AI provider:</b> Sarvam AI (STT + LLM + TTS). <b>Phone:</b> Twilio. <b>Data:</b> SQLite + Chroma. <b>Messaging:</b> WhatsApp Cloud API. <b>Calendar:</b> Google Calendar.</li>
+<li><b>Budget constraint:</b> about ₹500-800 total. That shaped many choices (one vendor, small local embedding model, offline test suite, no live evals unless asked).</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="problem">2. The problem and the scope</h2>
+<p>Small clinics in India lose patients because the phone goes unanswered while the receptionist is busy or the clinic is closed. Callers speak <b>Hinglish</b>: Hindi and English mixed inside one sentence ("kal shaam ko cleaning ka slot milega?"). Most voice-AI products are built for English and do poorly on that.</p>
+<h3>What the bot can do</h3>
+<table>
+<tr><th>Capability</th><th>How</th></tr>
+<tr><td>Understand Hinglish speech</td><td>Sarvam STT in <code>codemix</code> mode</td></tr>
+<tr><td>Check free slots</td><td><code>check_slots</code> tool → <code>booking.get_free_slots()</code></td></tr>
+<tr><td>Book / cancel / reschedule</td><td>Tools → <code>booking.py</code> (transactional, double-booking proof)</td></tr>
+<tr><td>Answer FAQs (fees, timings, parking...)</td><td>RAG over <code>data/faqs.md</code> using Chroma + a multilingual embedding model</td></tr>
+<tr><td>Send WhatsApp confirmation + reminder</td><td>Outbox → WhatsApp Cloud API template messages</td></tr>
+<tr><td>Show bookings on the doctor's calendar, respect manual blocks</td><td>Outbox → Google Calendar API; background busy-time cache</td></tr>
+<tr><td>Hand the call to a human</td><td><code>transfer_to_human</code> logs a callback; on Twilio during clinic hours it also forwards the live call</td></tr>
+<tr><td>Real phone calls</td><td>Twilio webhook + bidirectional Media Stream websocket</td></tr>
+</table>
+<h3>What it deliberately does not do</h3>
+<ul><li>No medical advice. For pain or emergencies it gives the clinic's emergency number from <code>clinic.yaml</code>.</li>
+<li>No inventing slots, prices or timings. If a tool didn't return it, the bot doesn't say it.</li></ul>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="flow">3. End-to-end call flow</h2>
+<div class="flow">
+<span class="n">Caller's phone</span><i>→</i>
+<span class="n">Twilio</span><i>→</i>
+<span class="n k">POST /twilio/voice</span><i>→</i>
+<span class="n">TwiML: open Media Stream</span><i>→</i>
+<span class="n k">WebSocket /ws/twilio</span>
+</div>
+<div class="flow">
+<span class="n">8kHz mu-law audio</span><i>→</i>
+<span class="n k">Silero VAD</span><i>→</i>
+<span class="n">BargeIn</span><i>→</i>
+<span class="n k">Sarvam STT (saaras:v4)</span><i>→</i>
+<span class="n k">AgentProcessor → Agent (LLM + tools)</span><i>→</i>
+<span class="n">SilenceProcessor</span><i>→</i>
+<span class="n k">Sarvam TTS (bulbul:v3)</span><i>→</i>
+<span class="n">back to caller</span>
+</div>
+<h3>Walk through one real turn</h3>
+<p>Caller says: <i>"Kal shaam ko cleaning ka slot milega?"</i></p>
+<ol>
+<li><b>Audio arrives</b> over the websocket. Pipecat's Twilio serializer decodes 8 kHz mu-law frames.</li>
+<li><b>VAD</b> (Silero) decides speech started, and later, after 0.7 s of silence, that it stopped. That "stopped" signal is what makes STT finalize the transcript.</li>
+<li><b>STT</b> returns text: "Kal shaam ko cleaning ka slot milega".</li>
+<li><b>AgentProcessor</b> hands that text to <code>Agent.handle_turn()</code>. The agent appends it to that call's history and calls the LLM with the system prompt + history + the 6 tool schemas.</li>
+<li><b>LLM</b> streams back a tool call, not words: <code>check_slots(date="kal", service="cleaning", part_of_day="evening")</code>. Note the date is passed <i>in the caller's own words</i>; the LLM never computes a date.</li>
+<li><b>Tool runs in code</b>: <code>timeparse.parse_date("kal")</code> → tomorrow's date; <code>booking.get_free_slots()</code> reads SQLite + the Calendar busy cache, applies hours, lunch, weekly-off, service duration, and evening filter.</li>
+<li><b>Result goes back to the LLM</b> as a tool message: <code>{ok, slots, suggested (3), total}</code>. The LLM streams its reply: "Kal shaam saade paanch aur chhe baje free hai."</li>
+<li><b>Streaming TTS</b>: Pipecat's sentence aggregator sends each completed sentence to Sarvam TTS; <code>normalise_for_speech</code> rewrites any digits into words; audio plays while the next sentence is still being generated.</li>
+<li>Caller says "haan, saade paanch"; the bot collects the name, reads back service/date/time, gets a yes, and only then calls <code>book_appointment</code>. Inside one DB transaction it re-checks the slot, saves the appointment and writes two outbox rows (WhatsApp + Calendar). A background scheduler sends them within about a minute.</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="stack">4. Tech stack and why each piece</h2>
+<table>
+<tr><th>Piece</th><th>Choice</th><th>Why (in this project)</th></tr>
+<tr><td>STT</td><td>Sarvam <code>saaras:v4</code>, <code>mode="codemix"</code></td><td>Built for Indian languages; <code>codemix</code> targets Hinglish specifically rather than assuming one language (<code>architecture.md</code> Phase 4).</td></tr>
+<tr><td>LLM</td><td>Sarvam <code>sarvam-105b</code> via OpenAI-compatible <code>/v2/chat/completions</code></td><td>Same vendor and key as STT/TTS; understands Hinglish; supports function calling and streaming. Budget-friendly single bill.</td></tr>
+<tr><td>TTS</td><td>Sarvam <code>bulbul:v3</code>, speaker <code>shreya</code></td><td>Natural Indian-accented Hindi/English voice. <code>bulbul:v2</code> was deprecated by Sarvam (found in Phase 0). Female voice chosen to match the prompt persona ("...kar dungi").</td></tr>
+<tr><td>Voice framework</td><td>Pipecat 1.15</td><td>Frame-based real-time pipeline, ready-made Silero VAD, Sarvam services, WebRTC and Twilio transports, interruption handling. Avoids writing audio plumbing by hand.</td></tr>
+<tr><td>VAD</td><td>Silero (ONNX, local)</td><td>Runs locally on CPU, free, low latency, no network call. <code>stop_secs</code> tuned to 0.7 s.</td></tr>
+<tr><td>Telephony</td><td>Twilio (dev/trial)</td><td>Best documented, already supported by Pipecat, trial account for testing. Pilot would move to an Indian provider (Plivo/Exotel) for a local number; see <code>docs/telephony.md</code>.</td></tr>
+<tr><td>Database</td><td>SQLite via SQLModel</td><td>Zero ops, one file, transactions are enough for one clinic. SQLModel = SQLAlchemy + Pydantic types.</td></tr>
+<tr><td>Vector store</td><td>Chroma (persistent, local)</td><td>Embedded, no server, perfect for ~18 FAQs.</td></tr>
+<tr><td>Embeddings</td><td><code>paraphrase-multilingual-MiniLM-L12-v2</code></td><td>Small, runs on CPU, handles Hindi + English, no per-call cost, so retrieval doesn't use paid API.</td></tr>
+<tr><td>Web server</td><td>FastAPI + Uvicorn</td><td>Async, native websocket support for Twilio Media Stream, tiny code.</td></tr>
+<tr><td>Scheduler</td><td>APScheduler (in-process)</td><td>Runs reminder / outbox / calendar jobs inside the same process as the server.</td></tr>
+<tr><td>Messaging</td><td>WhatsApp Cloud API (Meta)</td><td>Patients in India live on WhatsApp; template messages allowed outside the 24h window.</td></tr>
+<tr><td>Calendar</td><td>Google Calendar API (service account)</td><td>Doctors already use it; two-way: bot writes bookings, reads manual blocks.</td></tr>
+<tr><td>Config</td><td>pydantic-settings + <code>.env</code></td><td>Secrets only from environment (rule 5).</td></tr>
+<tr><td>Testing</td><td>pytest, pytest-asyncio, respx, FakeLLM</td><td>Offline, free suite of ~367 test functions; live tests marked and skipped by default.</td></tr>
+<tr><td>Lint / CI</td><td>ruff + GitHub Actions</td><td>Format and test on every push.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="voice">5. Voice: how speech becomes text and back</h2>
+<h3>5.1 Pipecat pipeline (<code>app/voice_bot.py</code> → <code>build_pipeline</code>)</h3>
+<p>Pipecat moves typed <b>frames</b> (audio, text, control signals) through a chain of <b>processors</b>. The chain, in order:</p>
+<table>
+<tr><th>#</th><th>Stage</th><th>Job</th></tr>
+<tr><td>1</td><td><code>transport.input()</code></td><td>Receives caller audio (WebRTC in browser, Twilio websocket on phone).</td></tr>
+<tr><td>2</td><td><code>VADProcessor</code> + Silero</td><td>Marks when speech starts and stops.</td></tr>
+<tr><td>3</td><td><code>BargeInProcessor</code></td><td>On "user started speaking", broadcasts an interruption so the bot's TTS stops immediately.</td></tr>
+<tr><td>4</td><td><code>SarvamSTTService</code></td><td>Audio → text. Finalizes on VAD's stop signal.</td></tr>
+<tr><td>5</td><td><code>AgentProcessor</code></td><td>Bridge: transcript → <code>Agent.handle_turn()</code> → streamed text frames.</td></tr>
+<tr><td>6</td><td><code>SilenceProcessor</code></td><td>5 s of silence → "kya aap line par hain?", second silence → goodbye and hang up.</td></tr>
+<tr><td>7</td><td><code>SarvamHttpTTSService</code></td><td>Text → audio, sentence by sentence; <code>text_transforms</code> hook normalises numbers.</td></tr>
+<tr><td>8</td><td><code>TTSLatencyMarker</code></td><td>Stamps first audio time and logs the turn's latency JSON.</td></tr>
+<tr><td>9</td><td><code>transport.output()</code></td><td>Sends audio back to the caller.</td></tr>
+</table>
+<h3>5.2 Voice Activity Detection</h3>
+<p>VAD answers "is a human talking right now?" It matters because STT finalization is triggered by VAD's stop event. Pipecat's default <code>stop_secs</code> is 0.2 s. In the first live test a caller said "haan ... kar do" with a 0.6 s gap; VAD cut after "haan", the agent saw an unconfirmable fragment and escalated to a human instead of booking. Raising <code>VAD_STOP_SECS</code> to <b>0.7 s</b> fixed it. <b>Tradeoff:</b> it adds about 0.5 s of real waiting that the latency metrics don't show, so the report adds a <code>perceived_total_ms</code> stage to be honest about it.</p>
+<h3>5.3 STT</h3>
+<p><code>SarvamSTTService(mode="codemix")</code>, language auto-detected. Other Sarvam modes (<code>transcribe</code>, <code>translate</code>, <code>translit</code>) assume one language; <code>codemix</code> handles switching mid-sentence. A real multi-turn call confirmed Hindi/English/Hinglish all transcribed correctly. An STT sample harness (<code>app/stt_eval.py</code>, 10 human recordings) scored 9/10.</p>
+<h3>5.4 Noise filtering</h3>
+<p><code>app/stt_noise.py::is_noise</code> drops transcripts shorter than 2 code points after stripping punctuation, but keeps real short words like "haan", "हाँ", "जी". It strips by <b>Unicode category</b> (<code>P*</code>) not <code>str.isalnum()</code>, because Devanagari vowel signs/candrabindu are combining marks (<code>Mc/Mn</code>) that <code>isalnum()</code> would delete, turning "हाँ" into noise.</p>
+<h3>5.5 TTS</h3>
+<p><code>SarvamHttpTTSService</code> with voice <code>shreya</code>. It is called once per sentence (Pipecat aggregates streamed text into sentences by default). Output is passed through <code>_speak_normalised</code> before synthesis (see section 11).</p>
+<h3>5.6 Browser vs. phone</h3>
+<p>Same <code>run_bot()</code> for both. <code>bot()</code> calls <code>create_transport</code> with a dict of transports (<code>webrtc</code>, <code>twilio</code>); Pipecat picks one from the runtime type of the arguments and auto-builds the Twilio serializer (8 kHz mu-law). Adding Twilio was one dict entry, not a rewrite.</p>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="brain">6. The brain: how it analyses what to do</h2>
+<p>This is the part interviewers care most about. The model does <b>intent recognition and slot filling through function calling</b>; there is no separate intent classifier.</p>
+<h3>6.1 The loop (<code>Agent.handle_turn</code> in <code>app/agent.py</code>)</h3>
+<pre><code>history = [system prompt, ...previous turns..., user text]
+repeat up to MAX_TOOL_ROUNDS (4):
+    stream = llm.stream_chat(history, TOOL_SCHEMAS)
+    collect content chunks and tool-call fragments
+    if no tool calls:  reply = content; save; return reply
+    else:
+        save the assistant tool_calls message
+        for each tool call: result = tools.call_tool(...)   # in a worker thread
+                            save a role="tool" message with result JSON
+        (loop: LLM now sees the results and continues)
+if rounds exhausted: return a safe fallback apology</code></pre>
+<ul>
+<li><b>History is per session</b> (<code>self._sessions[session_id]</code>), so concurrent calls don't mix.</li>
+<li><b>Max 4 rounds</b> prevents an infinite tool loop (cost + dead air).</li>
+<li><b>Intent = which tool the LLM picks.</b> "Slot milega?" → <code>check_slots</code>. "Cancel kar do" → <code>cancel_appointment</code>. FAQ question → <code>answer_faq</code>. "Insaan se baat karni hai" → <code>transfer_to_human</code>. No tool → just a conversational reply (greeting, off-topic redirect, asking for the name).</li>
+<li><b>Slot filling = tool arguments.</b> The tool JSON schema has an <code>enum</code> for <code>service</code> (generated from <code>clinic.yaml</code>) so the LLM can't invent "root canal" when the key is <code>root_canal</code>. That was a real bug (see section 17).</li>
+</ul>
+<h3>6.2 LLM client abstraction</h3>
+<p><code>LLMClient</code> is a <code>Protocol</code> with one method <code>stream_chat(messages, tools) -> AsyncIterator[ChatDelta]</code>. <code>Agent</code> never imports a provider SDK. Production uses <code>SarvamLLMClient</code>; tests use <code>FakeLLM</code> with scripted responses. This is why ~367 tests run offline and free, and it would let you swap to another provider by writing one class.</p>
+<h3>6.3 Streaming and tool-call assembly (<code>app/llm_streaming.py</code>)</h3>
+<p>OpenAI-style streaming sends a tool call's id/name once and its <code>arguments</code> JSON as many small string fragments keyed by index. <code>ToolCallAccumulator</code> merges the fragments into complete calls. Speech is only forwarded to TTS for a round that has no tool-call delta, so a preamble like "let me check" that's followed by a tool call isn't half-spoken.</p>
+<h3>6.4 The system prompt (<code>app/prompts.py</code>)</h3>
+<p>Built from <code>clinic.yaml</code> (name, emergency phone). It teaches behaviour, not business rules:</p>
+<ul>
+<li>Reply in the caller's language; plain English in → plain English out.</li>
+<li>Max 2 short sentences (phone callers lose patience).</li>
+<li>Never state a slot/price/timing a tool didn't return.</li>
+<li>Pass dates in the caller's own words, set <code>part_of_day</code> from words like shaam/subah.</li>
+<li>Read out only the <code>suggested</code> slots (max 3) and say "a few more are free".</li>
+<li>Never ask for the phone number (it comes from the call).</li>
+<li>Collect name → read back service/date/time → book on any clear yes ("haan", "theek hai", "confirm kar do").</li>
+<li>On failure: apologise and offer alternatives or a WhatsApp follow-up. No medical advice.</li></ul>
+<div class="box warn"><b class="t">Key interview point</b>The prompt asks nicely; <b>code enforces</b>. Even if the LLM ignored "never invent slots", it could not book an unavailable slot because <code>booking.book()</code> re-checks inside a transaction. Rules that must never break live in Python, not in the prompt.</div>
+<h3>6.5 Phone number is injected, not asked</h3>
+<p>The caller's number is channel identity (Twilio caller-ID), not conversation data. <code>tools.call_tool</code> overwrites any <code>phone</code> argument for the tools in <code>PHONE_INJECTED_TOOLS</code> with the real caller number. Two benefits: callers aren't asked for what the system already knows, and a hallucinated or malicious number from the model can't cancel someone else's appointment.</p>
+<h3>6.6 Language handling</h3>
+<p><code>detect_lang</code> (<code>app/speech.py</code>) is a small heuristic: Devanagari script or any of ~45 Hindi/Hinglish marker words → Hindi style, else English. It selects fixed phrases (filler, silence prompts, fallback) and the number-word style. It is deliberately narrow, not general language identification.</p>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="tools">7. The six tools (<code>app/tools.py</code>)</h2>
+<table>
+<tr><th>Tool</th><th>Arguments from LLM</th><th>What it does</th><th>Returns</th></tr>
+<tr><td><code>check_slots</code></td><td>date (words), service (enum), part_of_day?</td><td>Parse date → <code>get_free_slots</code></td><td><code>{ok, slots, suggested[3], total}</code></td></tr>
+<tr><td><code>book_appointment</code></td><td>name, service, start (words)</td><td>Parse time → <code>booking.book</code></td><td><code>{ok, appointment}</code> or error</td></tr>
+<tr><td><code>cancel_appointment</code></td><td>none (phone injected)</td><td>Cancel caller's next confirmed appointment</td><td><code>{ok}</code></td></tr>
+<tr><td><code>reschedule_appointment</code></td><td>new_start (words)</td><td>Find caller's booking, <code>booking.reschedule</code></td><td><code>{ok, appointment}</code></td></tr>
+<tr><td><code>answer_faq</code></td><td>question</td><td>Vector search; score &lt; 0.565 = not found, logged for the owner</td><td><code>{found, answer}</code></td></tr>
+<tr><td><code>transfer_to_human</code></td><td>reason, message?</td><td>Logs a <code>CallbackRequest</code>; returns clinic hours; on Twilio in hours, call is forwarded</td><td><code>{callback_requested, callback_hours_*}</code></td></tr>
+</table>
+<h4>Design rules for tools</h4>
+<ul>
+<li><b>Pydantic validates inputs</b> (<code>CheckSlotsInput</code>, etc.).</li>
+<li><b>Never raise into the LLM loop</b>: on any known failure return <code>{"ok": false, "error": "..."}</code>. The LLM reads the error and apologises or offers alternatives.</li>
+<li><b>Small JSON-serialisable dicts</b> only (they are put into the conversation).</li>
+<li><b><code>suggested</code> vs <code>slots</code></b>: the full list is kept (the eval's no-hallucination check needs every real slot), but the LLM is told to read only <code>suggested</code>, three slots evenly spread across the day, so replies stay within two sentences.</li>
+<li><b>Tools run in a worker thread</b> (<code>asyncio.to_thread</code>) because they're synchronous (SQLite, embedding lookup) and would otherwise freeze the audio event loop.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="booking">8. The booking engine (<code>app/booking.py</code>)</h2>
+<p>Built <b>before any AI</b> in Phase 1 and tested heavily (32 tests, 94% coverage at the time). Principle: the AI only calls it; it can't compute or invent slots.</p>
+<h3>8.1 <code>get_free_slots(day, service, part_of_day)</code></h3>
+<ol>
+<li>Load <code>clinic.yaml</code>: hours 10:00-20:00, lunch 14:00-15:00, weekly off Sunday, 15-minute slot grid, service durations.</li>
+<li>Sunday → empty list.</li>
+<li>Query confirmed appointments overlapping the day; add busy ranges from the Google Calendar cache.</li>
+<li>Walk a cursor from open to close in 15-minute steps. A slot is free if <code>cursor + duration &lt;= close</code>, it doesn't overlap lunch, doesn't overlap any busy range, and matches <code>part_of_day</code>.</li></ol>
+<p>Overlap test everywhere is the standard interval check: <code>a.start &lt; b.end and a.end &gt; b.start</code>. A 60-minute root canal needs a clear hour; a slot ending exactly at closing is allowed; one crossing it is not.</p>
+<h3>8.2 <code>book(...)</code></h3>
+<ol>
+<li>Reject past times and anything beyond <code>booking_window_days</code> (30).</li>
+<li>Normalize the phone to E.164 (<code>+91XXXXXXXXXX</code>) from formats like <code>98290 12345</code>, <code>09829012345</code>, <code>+91-98290-12345</code>.</li>
+<li>Open a session and <b>re-check conflicts inside the same transaction</b>. Conflict → <code>SlotTakenError</code>. Also check the Calendar busy cache.</li>
+<li>Insert the appointment, <code>flush()</code> to get its id, enqueue two outbox rows (WhatsApp and Calendar), then a single <code>commit()</code>.</li></ol>
+<p><b>Why re-check?</b> Between "slot is free" (check_slots) and "book it" the slot may have been taken, by another caller or by a manual Calendar block. The re-check inside the booking path makes double-booking impossible regardless of what the LLM believed.</p>
+<h3>8.3 cancel / reschedule / find</h3>
+<p><code>cancel</code> sets status to <code>cancelled</code> (soft delete, history kept) and enqueues notifications. <code>reschedule</code> keeps duration, excludes the appointment's own id from the conflict query, and re-checks the busy cache. <code>find_by_phone</code> returns upcoming confirmed bookings ordered by start.</p>
+<h3>8.4 Other pure helpers</h3>
+<ul><li><code>clinic_hours()</code>, <code>clinic_phone()</code>, <code>is_clinic_open(now)</code> (used to decide if a live transfer is possible), <code>service_names()</code> (feeds the tool enum).</li>
+<li><code>IST = ZoneInfo("Asia/Kolkata")</code>: every datetime is timezone-aware. <code>now</code> is passed in so tests use a fixed clock.</li></ul>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="time">9. Understanding Hinglish dates and times (<code>app/timeparse.py</code>)</h2>
+<p>Pure deterministic regex parsing, no LLM. The LLM passes <i>"kal shaam saade paanch"</i> as text; this module converts it.</p>
+<table>
+<tr><th>Phrase type</th><th>Examples</th><th>Handled by</th></tr>
+<tr><td>Relative day</td><td>aaj, kal, parso, tomorrow, day after tomorrow</td><td><code>_resolve_date</code></td></tr>
+<tr><td>Weekday</td><td>Friday, shukravar, raviwar (Hindi + English, spelling variants)</td><td><code>WEEKDAYS</code> dict; next occurrence</td></tr>
+<tr><td>Part of day</td><td>subah, dopahar, shaam, raat</td><td>forces am/pm</td></tr>
+<tr><td>Hindi fractions</td><td><b>saade</b> paanch = 5:30, <b>paune</b> chhe = 5:45, <b>sava</b> paanch = 5:15</td><td>regex table in <code>_resolve_time</code></td></tr>
+<tr><td>Clock forms</td><td>5:30 pm, 5 baje, half past five, quarter to six</td><td>same table</td></tr></table>
+<p><b>Ambiguity rule:</b> with no am/pm, hours 8-11 mean morning and everything else afternoon/evening, because the clinic is open 10-20 (<code>_default_period</code>). "Raat 12" is treated as midnight.</p>
+<p><b>Why not let the LLM compute dates?</b> LLMs are unreliable at date arithmetic ("next Friday" relative to today), and it would be untestable. A pure function with a fixed <code>now</code> is deterministic and has 40+ parametrised tests.</p>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="rag">10. FAQ answering with RAG (<code>app/rag.py</code>)</h2>
+<div class="flow"><span class="n">faqs.md (18 Q&amp;As)</span><i>→</i><span class="n">chunk by "##" heading</span><i>→</i><span class="n">embed (MiniLM multilingual)</span><i>→</i><span class="n">Chroma (persistent)</span><i>→</i><span class="n k">question → top match + score</span><i>→</i><span class="n">score ≥ 0.565 ? answer : "not found"</span></div>
+<ul>
+<li><b>Chunking:</b> one chunk per <code>## </code> heading (question) with its answer. Simple, and each fact stays whole.</li>
+<li><b>Each FAQ is indexed twice:</b> question-only and question+answer. Bug found: "Doctor kaun hain?" had an answer ("BDS/MDS qualified dentist") sharing no words with the question, so the combined embedding didn't match its own question. Question-only fixed that but broke 3 paraphrases that matched answer wording. Indexing both and keeping the best score fixed both. <code>_dedupe_best_score</code> collapses duplicates.</li>
+<li><b>Threshold 0.565</b> was tuned on real scores: lowest value that rejected all out-of-scope probes ("share market mein kya chal raha hai", "MRI scan hota hai kya"). Result: 18/18 paraphrases found, 6/6 out-of-scope rejected. Some oddly worded in-scope questions fall below the threshold and say "I'll check with staff", which is the safe failure.</li>
+<li><b>Hash skip:</b> ingest stores a SHA-256 of <code>faqs.md</code>; unchanged file = no re-embed (keeps CI fast).</li>
+<li><b>Unanswered questions</b> are saved to <code>UnansweredQuestion</code> so the owner can add them to the FAQ file.</li>
+<li><b>Why RAG and not stuffing the FAQs in the prompt?</b> <span class="pill w">reasoning</span> It scales beyond a short list, keeps the prompt (and so latency and token cost) small, and gives a measurable "not found" signal so the bot refuses instead of guessing. With only 18 FAQs, prompt-stuffing would also work; RAG was chosen for the pilot clinic's growing notes and the not-found signal.</li></ul>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="speech">11. Making numbers sound right (<code>app/speech.py</code>)</h2>
+<p>TTS reading "17:30" or "₹500" sounds robotic or wrong. <code>normalise_for_speech(text, lang)</code> rewrites at the last moment before synthesis: <code>17:30</code> → "saade paanch baje" (or "five thirty" in English), <code>₹500</code> → "paanch sau rupaye", phone numbers → digits read in pairs with pauses.</p>
+<ul>
+<li><b>Hook, not a processor:</b> Pipecat's <code>text_transforms</code> on the TTS service already receives the aggregated sentence, so "17:" and "30" arriving in separate chunks isn't a problem. It changes only what is spoken: history, transcripts and evals keep the original text.</li>
+<li><b>Deliberately no 0-99 Hindi number table.</b> Hindi numbers past 19 are irregular. This domain only needs hours 1-12 (slots are on a 15-minute grid), round-hundred prices, and phone digits (read digit-by-digit), so the small table is enough. Anything off-grid is left unchanged rather than guessed.</li>
+<li>Bug caught: "10:00 baje" became "das baje baje". Fixed by consuming a redundant <code>baje/saade/sava/paune</code> into the match.</li></ul>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="latency">12. Latency: what was done and the honest numbers</h2>
+<table>
+<tr><th>Technique</th><th>What</th><th>Effect</th></tr>
+<tr><td>Streaming LLM tokens</td><td><code>stream_chat</code> + SSE parsing</td><td>First words reach TTS without waiting for the whole reply.</td></tr>
+<tr><td>Sentence-by-sentence TTS</td><td>Pipecat's aggregator (no custom splitter)</td><td>Sentence 1 plays while sentence 2 generates.</td></tr>
+<tr><td>Turn off reasoning</td><td><code>"reasoning_effort": null</code></td><td>sarvam-105b had hidden "low" reasoning on by default (extra latency + billed tokens). Omitting the field does <i>not</i> disable it; explicit null does.</td></tr>
+<tr><td>Short prompt</td><td>removed rules now enforced by code</td><td>Fewer prompt tokens each turn.</td></tr>
+<tr><td>Thread-offloaded tools</td><td><code>asyncio.to_thread</code></td><td>Audio loop never blocked by DB or embedding work.</td></tr>
+<tr><td>Fillers</td><td>"Ek second, check karti hoon..." after 0.7 s of slow LLM/tool</td><td>No dead air. One per turn max; the slow call is never cancelled.</td></tr>
+<tr><td>Timeouts</td><td>LLM 15 s + 1 retry before any output</td><td>A real 60 s <code>ReadTimeout</code> once left a caller in silence.</td></tr>
+<tr><td>Measurement</td><td><code>TurnTracker</code> marks: speech end, STT final, LLM first token, TTS first audio</td><td>JSON line per turn; <code>latency_report.py</code> computes p50/p95.</td></tr></table>
+<div class="box warn"><b class="t">Be honest about this</b>
+Targets: phone p50 ≤ 2 s, p95 ≤ 3 s. Last measured (Phase 5, 68 turns): <b>p50 ≈ 3.7 s, p95 ≈ 33 s</b> (perceived p50 ≈ 4.4 s). The p95 was dominated by Sarvam API spikes (10-70 s) on one night, so it looks like an API-reliability artifact, not a code problem, and a re-measurement on a calmer night is still pending. Phase 4 earlier measured p50 ≈ 3.2 s, p95 ≈ 9.3 s before streaming. Say this plainly: the gate is <i>not</i> met yet. Interviewers respect honest numbers and a clear diagnosis more than a claimed pass.</div>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="conv">13. Conversation quality: barge-in, silence, filler, noise</h2>
+<h3>13.1 Barge-in</h3>
+<p>Pipecat's TTS service already drops queued audio when it receives an <code>InterruptionFrame</code>; nothing was broadcasting one. <code>BargeInProcessor</code> does: on <code>VADUserStartedSpeakingFrame</code> it calls <code>broadcast_interruption()</code>.</p>
+<p><b>Never cancel a booking halfway:</b> Pipecat's default interruption cancels the task running in a processor. If the caller talks while <code>handle_turn()</code> has just committed a booking, cancellation could lose the tool result from history. Fix: set <code>frame.interruptible = False</code> on the transcription frame (Pipecat's own mechanism, also used by its Flows manager) so the turn always completes, and use a separate <code>_interrupted</code> flag to stop <i>speaking</i> the remaining reply.</p>
+<h3>13.2 Silence handling (<code>SilenceProcessor</code>)</h3>
+<p>Timer (5 s) starts when the bot stops speaking and no turn is in progress. Fires a reprompt once, then goodbye + hang-up on the second window. It tracks turn start/end frames so it doesn't fire during a slow tool or between two TTS clips of the same reply. Pipecat's built-in <code>UserIdleController</code> was checked first but depends on Pipecat's native function-calling frames, which this pipeline doesn't emit (tool-calling lives in <code>Agent</code>), so a custom processor was needed. A "closing" detector (<code>is_closing</code>) skips the redundant "are you there?" after "thanks, bye".</p>
+<h3>13.3 Fixed phrases are language-aware</h3>
+<p>Filler, reprompt, goodbye and the technical-issue fallback are plain strings the LLM never touches, so an English caller used to hear Hindi. <code>_lang_text</code> / <code>fallback_message</code> pick Hindi vs English by <code>detect_lang</code>.</p>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="notify">14. WhatsApp, Google Calendar and the outbox</h2>
+<h3>14.1 The transactional outbox pattern</h3>
+<p>Problem: after a booking we must send WhatsApp and create a Calendar event, but those are network calls that fail. Rule 4: <b>side effects never break a booking</b>.</p>
+<div class="flow"><span class="n k">book(): inside ONE transaction</span><i>→</i><span class="n">insert Appointment</span><i>→</i><span class="n">insert 2 NotificationOutbox rows (whatsapp, calendar)</span><i>→</i><span class="n">COMMIT</span><i>→</i><span class="n">scheduler every 60 s</span><i>→</i><span class="n k">send_pending(sender)</span><i>→</i><span class="n">sent / retry / failed</span></div>
+<ul>
+<li>Outbox row is written in the <i>same</i> transaction as the appointment: you can't promise a message for a booking that didn't commit, and a send failure can't undo a booking.</li>
+<li>Durable: unlike an in-memory background task, it survives restarts and can't be cancelled by a barge-in.</li>
+<li><code>send_pending</code> is deliberately dumb: calls <code>sender(row)</code>, records success or failure, <code>MAX_ATTEMPTS = 3</code>, then marks <code>failed</code> for manual follow-up. A <code>channel</code> column separates WhatsApp and Calendar rows so one sender never sees the other's rows.</li>
+<li>Compounded retries: <code>send_template</code> retries 3 times internally with backoff, and the outbox retries 3 times across ticks, so a sustained outage costs up to 9 HTTP attempts. Documented and tested.</li></ul>
+<h3>14.2 WhatsApp (<code>whatsapp.py</code>, <code>webhook.py</code>)</h3>
+<ul>
+<li>Three approved Meta <b>templates</b> (confirmation, reminder, cancelled). Business-initiated messages outside 24 h must use pre-approved templates. A reschedule reuses the confirmation template.</li>
+<li>Template body is Hinglish in Latin script, so language code is <code>"en"</code> (Meta matches name + exact language).</li>
+<li>4 variables (name, service, date, time); clinic name is literal text because Meta rejected the 5-variable version ("parameters words ratio exceeds limit", "leading or trailing params not allowed"). Tradeoff: renaming the clinic means resubmitting templates.</li>
+<li><code>webhook.py</code> handles Meta's verify handshake and delivery-status callbacks (sent/delivered/read/failed) stored as <code>delivery_status</code>, distinct from our own <code>status</code>.</li>
+<li><b>Reminders</b> (<code>reminders.py</code>): poll-based. Every minute, find confirmed appointments starting within 3 hours with <code>reminder_sent_at IS NULL</code>, enqueue a reminder and stamp the column in the same transaction. No in-memory job per appointment, so restart loses nothing and no double send.</li></ul>
+<h3>14.3 Google Calendar (<code>calendar_sync.py</code>, <code>calendar_busy_cache.py</code>)</h3>
+<ul>
+<li><b>Bot → Calendar:</b> confirmation/rescheduled → upsert event (create if no <code>gcal_event_id</code>, else patch); cancellation → delete. If a doctor deleted the event by hand, the 404 triggers recreate + warning. SQLite stays the source of truth: a hand-deleted event does <i>not</i> cancel the appointment.</li>
+<li><b>Calendar → bot:</b> doctor blocks "Leave" in Calendar. A background job every 180 s calls Google's <b>freebusy</b> API and fills <code>BusyTimeCache</code>; <code>get_free_slots</code> and <code>book</code> read the cache, never the live API. Reason: keep a slow external call off the live voice turn. Cost: up to one refresh interval of staleness. Fail-open: if the cache refresh fails, the bot keeps working with the last known data.</li>
+<li><code>CalendarClient</code> is a Protocol, with a real <code>GoogleCalendarClient</code> (blocking Google lib run via <code>asyncio.to_thread</code>) and a <code>FakeCalendarClient</code> in tests.</li>
+<li>Known limitation: freebusy has no event ids, so a reschedule that overlaps its own old slot can be wrongly rejected. Documented, narrow.</li></ul>
+<h3>14.4 Scheduler (<code>server.py</code> lifespan)</h3>
+<p>APScheduler runs three jobs in the server process: reminder+WhatsApp tick (60 s), Calendar outbox tick (60 s), busy-cache refresh (180 s). Calendar sync is a <i>separate</i> job so the offline reminder test can't accidentally call the real Google API.</p>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="phone">15. Real phone calls with Twilio</h2>
+<ol>
+<li>Caller dials the Twilio number. Twilio does <code>POST /twilio/voice</code> (our webhook).</li>
+<li><b>Signature check:</b> <code>twilio_webhook.verify_signature</code> recomputes HMAC-SHA1 of (URL + sorted POST params) with the auth token and compares in constant time. Invalid → 403. This stops anyone else posting fake calls to our endpoint. The URL is rebuilt from <code>PUBLIC_BASE_URL</code> because behind a Cloudflare tunnel the reconstructed URL can differ from what Twilio signed.</li>
+<li>We return <b>TwiML</b>: <code>&lt;Connect&gt;&lt;Stream url="wss://.../ws/twilio"&gt;</code> with parameters <code>from_number</code>/<code>to_number</code>. <code>&lt;Connect&gt;</code> not <code>&lt;Start&gt;</code> because the stream must be bidirectional (bot audio flows back).</li>
+<li>Twilio opens the websocket; <code>/ws/twilio</code> hands it to <code>voice_bot.bot</code>. The caller's real number is read from <code>call_data.from_number</code> and normalised; blocked caller-ID falls back to a placeholder.</li>
+<li><b>Hang up</b> (<code>twilio_calls.hang_up</code>) and <b>human forward</b> (<code>redirect_to_dial</code>, replaces TwiML with <code>&lt;Dial&gt;clinic phone&lt;/Dial&gt;</code>) are best-effort REST calls. They aren't outbox items because a call that is ending can't be retried later.</li>
+<li>Forward only happens if <code>is_clinic_open(now)</code>; otherwise the <code>CallbackRequest</code> row is the take-a-message fallback.</li>
+<li>Local development exposes the server with a Cloudflare quick tunnel.</li></ol>
+<p><b>Why Twilio now, Indian provider later?</b> The trial account was already set up and is well documented; Indian callers dialling a non-Indian number pay international rates, and Indian numbers need business KYC under the clinic's identity. Pipecat auto-detects Plivo/Exotel/Telnyx, so a move means new routes + signature logic, not a pipeline rewrite (<code>docs/telephony.md</code>).</p>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="files">16. Every file and what it contains</h2>
+<h3>16.1 <code>app/</code> (core code)</h3>
+<table>
+<tr><th>File</th><th>Contents</th><th>Why it exists</th></tr>
+<tr><td><code>config.py</code></td><td><code>Settings</code> (pydantic-settings): Sarvam, Twilio, WhatsApp, Google, <code>dev_caller_phone</code>, <code>public_base_url</code>, <code>dashboard_password</code>, <code>daily_budget_inr</code>. Also exports Twilio creds to <code>os.environ</code> for Pipecat.</td><td>Single place for secrets; rule 5. Only the two Twilio keys are exported because Pipecat reads them via <code>os.getenv</code>.</td></tr>
+<tr><td><code>db.py</code></td><td>SQLModel tables: <code>Appointment</code>, <code>CallLog</code>, <code>UnansweredQuestion</code>, <code>CallbackRequest</code>, <code>NotificationOutbox</code>; engine; <code>create_all</code>, <code>get_session</code>.</td><td>Persistence. <code>check_same_thread=False</code> because tools run in worker threads.</td></tr>
+<tr><td><code>migrations.py</code></td><td>Idempotent "add column if missing" for existing DBs.</td><td>Lightweight; Alembic judged overkill at this size.</td></tr>
+<tr><td><code>booking.py</code></td><td>Slots, book/cancel/reschedule, phone normalisation, clinic hours helpers, IST.</td><td>The trusted business logic. No AI.</td></tr>
+<tr><td><code>timeparse.py</code></td><td>Hinglish/Hindi/English date-time → datetime.</td><td>Deterministic parsing instead of trusting the LLM.</td></tr>
+<tr><td><code>tools.py</code></td><td>6 tool functions, Pydantic input models, <code>REGISTRY</code>, <code>call_tool</code>, <code>TOOL_SCHEMAS</code>, phone injection.</td><td>The LLM's only way to act.</td></tr>
+<tr><td><code>agent.py</code></td><td><code>LLMClient</code> protocol, <code>SarvamLLMClient</code>, <code>Agent.handle_turn</code>, fallback messages.</td><td>Tool-calling loop, provider-agnostic.</td></tr>
+<tr><td><code>llm_streaming.py</code></td><td><code>ChatDelta</code>, <code>ToolCallDelta</code>, <code>ToolCallAccumulator</code>.</td><td>Pure code to merge streamed tool-call fragments.</td></tr>
+<tr><td><code>prompts.py</code></td><td>System prompt builder from <code>clinic.yaml</code>.</td><td>Behaviour and tone.</td></tr>
+<tr><td><code>rag.py</code></td><td>Chunk, ingest (hash-skip), retrieve, log unanswered.</td><td>FAQ answering.</td></tr>
+<tr><td><code>speech.py</code></td><td><code>normalise_for_speech</code>, <code>detect_lang</code>, <code>is_closing</code>.</td><td>TTS-friendly text; language choice.</td></tr>
+<tr><td><code>stt_noise.py</code></td><td><code>is_noise</code>.</td><td>Ignore empty or junk transcripts.</td></tr>
+<tr><td><code>voice_bot.py</code> (770 lines)</td><td><code>AgentProcessor</code>, <code>BargeInProcessor</code>, <code>SilenceProcessor</code>, <code>TTSLatencyMarker</code>, <code>build_pipeline</code>, <code>run_bot</code>, <code>bot</code>, <code>CallLogger</code>, caller-phone helpers, forward/hang-up wiring.</td><td>The voice pipeline and the glue to the Agent.</td></tr>
+<tr><td><code>metrics.py</code></td><td><code>TurnTimer</code>, <code>TurnTracker</code>, JSON logging, percentile + latency summary + report.</td><td>Measure every turn. No Pipecat imports → easy to test.</td></tr>
+<tr><td><code>server.py</code></td><td>FastAPI app, lifespan + scheduler, WhatsApp webhook routes, <code>/twilio/voice</code>, <code>/ws/twilio</code>.</td><td>Always-on process for webhooks and background jobs.</td></tr>
+<tr><td><code>twilio_webhook.py</code></td><td><code>build_voice_twiml</code>, <code>verify_signature</code>.</td><td>Pure logic separate from the route.</td></tr>
+<tr><td><code>twilio_calls.py</code></td><td><code>hang_up</code>, <code>redirect_to_dial</code>.</td><td>Live-call control, best effort.</td></tr>
+<tr><td><code>whatsapp.py</code></td><td>Payload builder, <code>send_template</code> with retries, <code>build_outbox_sender</code>, template mapping.</td><td>WhatsApp Cloud API client.</td></tr>
+<tr><td><code>webhook.py</code></td><td>Verify handshake, extract/record delivery statuses.</td><td>Meta webhook logic.</td></tr>
+<tr><td><code>outbox.py</code></td><td><code>enqueue</code>, <code>send_pending</code>.</td><td>Durable side-effect queue.</td></tr>
+<tr><td><code>reminders.py</code></td><td>Find and enqueue due reminders.</td><td>Poll-based reminders.</td></tr>
+<tr><td><code>calendar_sync.py</code></td><td><code>CalendarClient</code> protocol, <code>GoogleCalendarClient</code>, outbox sender.</td><td>Bot → Calendar.</td></tr>
+<tr><td><code>calendar_busy_cache.py</code></td><td><code>BusyTimeCache</code> singleton, <code>refresh</code>, <code>stale</code>.</td><td>Calendar → bot, off the hot path.</td></tr>
+<tr><td><code>evals.py</code></td><td>Golden case loader, graders (tool calls, must-mention, language, no-hallucination, sentence count), runner, report.</td><td>Measure agent quality.</td></tr>
+<tr><td><code>stt_eval.py</code></td><td>Manifest of real recordings, transcribe, entity check, report.</td><td>Check STT on real voices.</td></tr></table>
+<h3>16.2 Other folders</h3>
+<table>
+<tr><th>Path</th><th>Contents</th></tr>
+<tr><td><code>data/clinic.yaml</code></td><td>Name, address, phones, hours, lunch, weekly off, 15-min grid, 5 services with duration + price, 30-day booking window. Single source of truth; changing clinics means editing this file.</td></tr>
+<tr><td><code>data/faqs.md</code></td><td>18 FAQs, one <code>##</code> heading per question.</td></tr>
+<tr><td><code>data/test_calls.yaml</code></td><td>~35 golden conversations (booking, no_slot, faq, reschedule, cancel, language_switch, code_switch, unclear, off_topic, human_handoff) with expected tool calls and limits.</td></tr>
+<tr><td><code>data/whatsapp_templates.yaml</code></td><td>The three template definitions submitted to Meta.</td></tr>
+<tr><td><code>scripts/</code></td><td><code>chat_cli.py</code> (type to the agent), <code>ingest_faqs.py</code>, <code>run_evals.py</code>, <code>latency_report.py</code>, <code>run_voice_bot.py</code> (browser WebRTC dev server on :7860), <code>submit_whatsapp_templates.py</code>, <code>smoke_test.sh</code>.</td></tr>
+<tr><td><code>dashboard/streamlit_app.py</code></td><td>Empty placeholder; owner dashboard is Phase 9 (not built).</td></tr>
+<tr><td><code>tests/unit, integration, evals, fixtures</code></td><td>Offline tests, FakeLLM, FakeCalendarClient, audio samples.</td></tr>
+<tr><td><code>docs/</code></td><td><code>BUILD_PLAN.md</code> (the phased plan), <code>architecture.md</code> (decision log), <code>telephony.md</code>, specs/plans.</td></tr>
+<tr><td><code>reports/</code></td><td>Eval, latency and STT reports per phase.</td></tr>
+<tr><td><code>CLAUDE.md</code>, <code>SUMMARY.md</code></td><td>Working rules and project history.</td></tr>
+<tr><td><code>.github/workflows/ci.yml</code></td><td>Ruff + pytest on push.</td></tr></table>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="data">17. Database tables</h2>
+<table>
+<tr><th>Table</th><th>Key columns</th><th>Purpose</th></tr>
+<tr><td><code>Appointment</code></td><td>patient_name, phone (E.164), service, start, end, status (confirmed/cancelled), reminder_sent_at, gcal_event_id</td><td>The bookings.</td></tr>
+<tr><td><code>CallLog</code></td><td>caller, started_at, ended_at, transcript, outcome (dropped/transferred/"")</td><td>Every call's transcript.</td></tr>
+<tr><td><code>UnansweredQuestion</code></td><td>question, caller_phone, asked_at</td><td>FAQ gaps for the owner.</td></tr>
+<tr><td><code>CallbackRequest</code></td><td>phone, message, reason, status</td><td>"Please call me back" requests.</td></tr>
+<tr><td><code>NotificationOutbox</code></td><td>kind, channel, appointment_id, payload_json, status, attempts, last_error, whatsapp_message_id, delivery_status</td><td>Queue for WhatsApp + Calendar side effects.</td></tr></table>
+<p>Datetimes are stored timezone-aware (SQLAlchemy keeps UTC and re-attaches tz); audited so all existing rows convert back into the clinic's 10-20 IST hours.</p>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="testing">18. Testing and evaluation</h2>
+<ul>
+<li><b>~367 test functions</b>, offline and free, target &lt; 30 s. Every external API is faked (<code>respx</code> for HTTP, <code>FakeLLM</code>, <code>FakeCalendarClient</code>). Real-API tests are marked <code>@pytest.mark.live</code> and skipped by default (<code>addopts = "-m 'not live'"</code>).</li>
+<li><b>Fixed clock:</b> functions take <code>now</code> instead of calling <code>datetime.now()</code>, so tests don't break when the date changes (this actually bit twice).</li>
+<li><b>Bug fix rule:</b> write a failing test first.</li>
+<li><b>Golden evals</b> (<code>data/test_calls.yaml</code> + <code>app/evals.py</code>) run the real LLM through scripted conversations and grade: expected tool calls, required facts mentioned, language matches, ≤ N sentences, and <b>zero hallucinated slots/prices</b>.
+  <br>Pass-rate history: 24% → 44% → 48% → 56% (Phase 2); 53% → 73% (Phase 3); <b>30/35 = 86% (Phase 5)</b>.</li>
+<li><b>Voice/text equivalence test:</b> proves the voice pipeline makes the same tool calls as the text agent for the same input, so there is only one tool-calling implementation.</li>
+<li>Rule: never edit the golden expectations just to make a case pass. Fix the agent, or (when the script is genuinely a turn short, e.g. the agent correctly insisted on confirmation) complete the script after raising it with the owner.</li></ul>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="rules">19. The eight non-negotiable rules</h2>
+<ol>
+<li><b>The LLM never invents facts.</b> Slots/prices/timings only from tools, <code>clinic.yaml</code>, <code>faqs.md</code>.</li>
+<li><b>Booking logic is plain Python</b> with a transactional re-check.</li>
+<li><b>Always confirm before booking.</b></li>
+<li><b>Side effects never break a booking</b> (outbox + retries).</li>
+<li><b>Secrets only from env vars.</b></li>
+<li><b>Default tests are offline and free.</b></li>
+<li><b>Keep costs in mind</b> (₹500-800 total).</li>
+<li><b>Asia/Kolkata timezone, E.164 phone numbers.</b></li></ol>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="bugs">20. Real bugs we hit (great interview stories)</h2>
+<p>These show you debugged with evidence. Pick two or three.</p>
+<table>
+<tr><th>Bug</th><th>Root cause</th><th>Fix</th></tr>
+<tr><td>Bot escalated instead of booking after "haan... kar do"</td><td>VAD stop_secs 0.2 s split the phrase; agent saw only "haan"</td><td>stop_secs 0.7 s (and documented latency cost)</td></tr>
+<tr><td>Every voice booking silently failed</td><td><code>Agent</code> built with no <code>caller_phone</code>, so tools got no <code>phone</code> and raised <code>TypeError</code></td><td>Per-session placeholder phone, later the real Twilio caller-ID</td></tr>
+<tr><td>LLM booked "root canal" but nothing saved</td><td>No enum, so synonyms didn't match <code>root_canal</code></td><td>Service enum in tool schema</td></tr>
+<tr><td>FAQ couldn't find its own question</td><td>Combined Q+A embedding diluted the question</td><td>Index both variants, dedupe by best score</td></tr>
+<tr><td>Hidden cost + latency</td><td><code>sarvam-105b</code> reasoning on by default</td><td>Explicit <code>reasoning_effort: null</code></td></tr>
+<tr><td>WhatsApp "sent" but nothing sent</td><td><code>send_pending</code> called an async sender without <code>await</code>, producing a discarded coroutine</td><td>Made <code>send_pending</code> async; integration test with the real sender caught it</td></tr>
+<tr><td>Reminders would never send</td><td>Missing <code>"reminder"</code> key in <code>KIND_TO_TEMPLATE</code>; broad <code>except</code> turned a <code>KeyError</code> into silent retries</td><td>Add mapping; enumerate every caller in tests</td></tr>
+<tr><td>Meta rejected templates</td><td>Too many variables, trailing variable</td><td>4 variables + closing sentence</td></tr>
+<tr><td>"हाँ" treated as noise</td><td><code>isalnum()</code> strips Devanagari combining marks</td><td>Filter by Unicode category</td></tr>
+<tr><td>Calendar blocks ignored in a test</td><td>Busy cache is per-process; test script was a different process</td><td>Refresh inside the same process; documented</td></tr>
+<tr><td>Offline test placing a real API call</td><td>Folding Calendar into the reminder tick while real credentials were in <code>.env</code></td><td>Separate tick; monkeypatch client</td></tr></table>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="status">21. Honest status (say this before they ask)</h2>
+<table>
+<tr><th>Phase</th><th>Status</th></tr>
+<tr><td>0 Setup, 1 Booking engine, 4 Browser voice, 7 Calendar sync</td><td>✅ Complete</td></tr>
+<tr><td>2 Text agent, 3 FAQ RAG</td><td>Code complete; eval gate (≥85%) not met at that time. Later Phase 5 run reached 86%.</td></tr>
+<tr><td>5 Latency hardening</td><td>All tasks done; latency gate <b>not met</b> (p50 ≈ 3.7 s vs 2 s target); re-measure pending.</td></tr>
+<tr><td>6 WhatsApp</td><td>Code, webhook, templates approved. Live send test and two manual checks not yet run.</td></tr>
+<tr><td>8 Real phone calls</td><td>Code + docs done. 10 real calls, echo check, human-forward test and after-hours test not yet done.</td></tr>
+<tr><td>9 Dashboard / deploy, 10 Pilot</td><td>Not started (<code>streamlit_app.py</code> is empty).</td></tr></table>
+<p>Strong framing: "The core is built and tested; what remains is measurement, deployment and a real pilot. The biggest open risk is latency, and my diagnosis is that it's dominated by the API provider's variability, which I'd confirm with a re-measurement and, if needed, a second provider or a regional endpoint."</p>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="qa">22. Interview Q&amp;A</h2>
+<div class="tools"><input type="search" id="q" placeholder="Search questions (try: Sarvam, Whisper, hallucination, latency, SQLite...)"><button id="open">Expand all</button><button id="close">Collapse all</button><button id="theme">Toggle theme</button></div>
+<div id="qa-list">
+
+<h3>A. Why these technologies</h3>
+
+<details><summary>Why Sarvam AI and not OpenAI, Google, Azure or Deepgram?</summary><div class="a">
+<p><b>Recorded reasons (repo):</b> Sarvam is India-focused with strong Hindi/Hinglish support; STT has a <code>codemix</code> mode made for code-switched speech; TTS has natural Indian-accented voices; the LLM <code>sarvam-105b</code> speaks Hinglish and has an OpenAI-compatible API with tool calling and streaming. One vendor and one API key for STT + LLM + TTS also keeps cost and integration simple, which mattered with a ₹500-800 budget. Pipecat ships Sarvam services, so integration cost was low.</p>
+<p><span class="pill w">reasoning</span> Global providers are excellent in English but typically weaker on romanised Hinglish and Indian-accent speech, and many TTS voices sound unnatural reading Hindi. I did not run a head-to-head benchmark in this project, so I'd say "Sarvam was the best fit on the criteria we cared about" rather than "it beat X".</p>
+<p><b>Mitigation if asked about vendor lock-in:</b> the LLM is behind an <code>LLMClient</code> protocol and STT/TTS are Pipecat services, so swapping any of them means one class, not a rewrite.</p></div></details>
+
+<details><summary>Why not OpenAI Whisper for speech recognition?</summary><div class="a">
+<p><span class="pill w">reasoning</span> Whisper is strong and multilingual, but (1) it isn't a streaming, telephony-oriented service out of the box; you'd run it yourself or use a hosted batch API, adding latency, (2) code-mixed Hinglish tends to be transcribed in either Devanagari or English rather than consistently, and Sarvam's <code>codemix</code> mode targets exactly this, (3) a self-hosted Whisper needs a GPU for acceptable latency, which breaks the budget. We measured Sarvam on real recordings (9/10 sample sentences passed entity checks). I didn't benchmark Whisper here.</p></div></details>
+
+<details><summary>Why Pipecat? Why not write the audio pipeline yourself or use Vapi/Retell/LiveKit Agents?</summary><div class="a">
+<p>Pipecat is open-source Python and gives frames/processors, Silero VAD integration, interruption handling, WebRTC and Twilio transports, and Sarvam services. Writing that by hand (jitter, mu-law, barge-in) would have consumed the project. Hosted platforms like Vapi/Retell charge per minute on top of model costs, hide the pipeline (hard to add custom logic like our transactional booking, outbox, Hinglish number normalisation), and don't fit the ₹500-800 budget. <span class="pill w">reasoning</span> LiveKit Agents is a comparable open-source option; Pipecat was chosen for its existing Sarvam and Twilio support.</p></div></details>
+
+<details><summary>Why is the LLM not a Pipecat LLM service? (Why a custom AgentProcessor?)</summary><div class="a">
+<p>Pipecat's native LLM services do their own tool-calling with a different context object. That would mean two tool-calling implementations (the tested text-chat <code>Agent</code> and Pipecat's) that could drift. <code>AgentProcessor</code> is a thin bridge so there's exactly one, and <code>test_voice_text_equivalence.py</code> asserts voice and text produce identical tool calls. Downside: some Pipecat built-ins (like <code>UserIdleController</code>) don't fit, so we wrote <code>SilenceProcessor</code> ourselves.</p></div></details>
+
+<details><summary>Why SQLite? Won't it fail with many callers?</summary><div class="a">
+<p>One clinic, a handful of calls per hour, a single process: SQLite is zero-ops and transactional. Booking correctness comes from re-checking inside a transaction. If the product scaled to many clinics or multiple server instances, I'd move to Postgres with a proper exclusion constraint or row locking on the slot; SQLModel makes that migration mostly a connection-string change. I'd also add a unique/exclusion constraint at the DB level rather than rely only on application checks. Honest limitation: SQLite serialises writes and isn't safe across multiple processes writing at once.</p></div></details>
+
+<details><summary>Why Chroma and a local MiniLM embedding model?</summary><div class="a">
+<p>18 FAQs don't need a hosted vector DB. Chroma is embedded and persistent. The multilingual MiniLM model runs on CPU, handles Hindi + English, and costs nothing per query, so retrieval doesn't consume paid API budget. Trade-off: loading it takes ~20 s once per process (it's why the test suite takes ~26 s) and a small model is less accurate than a large one, which I compensated for with dual indexing and a tuned threshold.</p></div></details>
+
+<details><summary>Why Twilio? Is it suitable for India?</summary><div class="a">
+<p>Twilio was the quickest to build and test against (docs, trial account, Pipecat support). For production in India I'd move to Plivo or Exotel for a local number and cheaper domestic calling, which needs KYC under the clinic's identity. The code is mostly provider-neutral: Pipecat auto-detects the provider; I'd add a route and a signature check. Documented in <code>docs/telephony.md</code>.</p></div></details>
+
+<details><summary>Why FastAPI?</summary><div class="a">Async-first (needed for audio websockets), native WebSocket support for Twilio Media Streams, Pydantic integration, minimal boilerplate, and it hosts the APScheduler in its lifespan hook.</div></details>
+
+<details><summary>Why APScheduler and not Celery/Redis?</summary><div class="a">Three light periodic jobs in the same process as the server. Celery + Redis would add infrastructure for no benefit. Because the outbox is in the database, work is durable even though the scheduler is in-memory: after a restart the next tick picks up pending rows.</div></details>
+
+<details><summary>Why Streamlit for the dashboard?</summary><div class="a">Owner-facing read-mostly views (bookings, calls, unanswered questions, failures) in pure Python with no frontend work. Note: not built yet (Phase 9). Be upfront about that.</div></details>
+
+<h3>B. Reliability and correctness</h3>
+
+<details><summary>How do you stop the LLM from hallucinating slots or prices?</summary><div class="a">
+<ol><li>The LLM has no data of its own: slots come only from <code>check_slots</code>, prices/timings from tool results or FAQs; the prompt forbids stating anything not returned.</li>
+<li>Booking validity is enforced in code: <code>book()</code> rejects a slot that isn't free even if the model believed it was.</li>
+<li>FAQ answers are retrieved text, with a similarity threshold; below it the bot says it will check with staff.</li>
+<li>Evals include a <code>check_no_hallucination</code> grader that verifies every time/price in a reply appears in tool results.</li></ol>
+<p>I can't claim a hard guarantee for free-text phrasing, only that facts which matter (slots, bookings) are code-enforced and measured.</p></div></details>
+
+<details><summary>How do you prevent double booking?</summary><div class="a">Inside <code>book()</code> a single DB session runs the conflict query (interval overlap on confirmed appointments), checks the Calendar busy cache, inserts and commits. A second caller racing for the same slot gets <code>SlotTakenError</code> and the LLM is told it's gone. Tests cover booking the same slot twice, cancel then rebook, and reschedule into a taken slot (original kept). Honest nuance: with SQLite and a single process this is safe; with multiple writers I'd add a database-level constraint.</div></details>
+
+<details><summary>What happens if WhatsApp or Google is down when someone books?</summary><div class="a">The booking still succeeds, because it only writes outbox rows in its own transaction. The scheduler retries each row (3 attempts, with inner HTTP backoff), then marks it <code>failed</code> for manual follow-up. A restart loses nothing since the queue is in the DB.</div></details>
+
+<details><summary>What is the outbox pattern and why did you use it?</summary><div class="a">It writes "I must send X" into the same database transaction as the business change. That makes the intent atomic with the change (no phantom messages, no lost messages), and a separate worker delivers it with retries. A fire-and-forget background task would be lost on restart or barge-in cancellation and could run before the commit.</div></details>
+
+<details><summary>Does the bot ask for the phone number? What if caller ID is hidden?</summary><div class="a">It never asks; the number comes from Twilio's From parameter, normalised to E.164. If it's anonymous/unparseable the code falls back to a placeholder (or <code>DEV_CALLER_PHONE</code> in dev). Hidden-ID callers currently can't receive WhatsApp confirmations; a production improvement would be asking for a number only in that case.</div></details>
+
+<details><summary>What if the caller says something the time parser can't understand?</summary><div class="a"><code>TimeParseError</code> is caught in the tool and returned as <code>{ok:false, error}</code>; the LLM then asks the caller to repeat the day/time. Nothing is guessed. Ambiguous hours without am/pm follow clinic business hours (8-11 = morning, else pm).</div></details>
+
+<details><summary>How do you handle the caller changing language mid-call?</summary><div class="a">The prompt says to match the caller's latest language; STT in codemix handles mixed speech; <code>detect_lang</code> chooses the language for fixed phrases (filler, silence prompts, fallback) and number-word style per sentence. There are golden evals for language_switch and code_switch. Known limit: <code>detect_lang</code> is a heuristic word-list, not true language ID.</div></details>
+
+<details><summary>How are secrets and personal data handled?</summary><div class="a">Secrets only through environment variables via <code>config.py</code>; <code>.env</code> is git-ignored; <code>.env.example</code> lists keys. Twilio webhook requests are signature-verified. Phone numbers and transcripts are stored in SQLite, so before production the clinic must approve data retention (Phase 10.5 in the plan) and the DB must be encrypted/backed up. The dashboard is password-protected by design (<code>DASHBOARD_PASSWORD</code>), though not built yet.</div></details>
+
+<details><summary>How do you know a Twilio request is really from Twilio?</summary><div class="a">HMAC-SHA1 signature: Twilio signs URL + sorted POST params with the auth token; we recompute and compare using <code>hmac.compare_digest</code> (constant time). Mismatch → HTTP 403.</div></details>
+
+<h3>C. Latency and voice quality</h3>
+
+<details><summary>What is your latency and how did you reduce it?</summary><div class="a">Be precise: Phase 4 baseline p50 ≈ 3.2 s, p95 ≈ 9.3 s. After streaming, no-reasoning, shorter prompt and thread offloading, Phase 5 measured p50 ≈ 3.7 s and p95 ≈ 33 s on a bad API night (spikes of 10-70 s from the provider), so the 2 s / 3 s phone targets are not met yet and I planned a re-measure. Main levers still available: regional/faster model, shorter system prompt, streaming (WebSocket) TTS, shrinking VAD stop time, and a fallback provider on timeout.</div></details>
+
+<details><summary>Why is VAD's stop time 0.7 s? Isn't that slow?</summary><div class="a">It's a tradeoff: 0.2 s cut people off between "haan" and "kar do". 0.7 s fixed that, at ~0.5 s extra perceived latency which the report now includes (<code>perceived_total_ms</code>). A better long-term approach is semantic end-of-turn detection (a model deciding if the sentence is finished) rather than a fixed silence.</div></details>
+
+<details><summary>How does barge-in work without breaking bookings?</summary><div class="a">VAD start → interruption frame → TTS drops queued audio. The agent turn itself is marked uninterruptible, so a tool call (e.g. booking) that already ran is always recorded in history; a flag just stops speaking the rest of the interrupted reply. A regression test removes the flag and confirms the test fails, proving it guards the behaviour.</div></details>
+
+<details><summary>What if the LLM API hangs?</summary><div class="a">15 s timeout with one retry (only if no output has been yielded yet, to avoid duplicated speech), a filler phrase after 0.7 s of silence, and a spoken fallback ("technical issue, I'll WhatsApp you") if the turn fails. <code>AgentProcessor</code> always closes the turn frame so TTS state isn't left open.</div></details>
+
+<details><summary>Why does TTS read "saade paanch baje" instead of the digits?</summary><div class="a">Digits make TTS sound robotic or mispronounce them. A pure normaliser converts times, round prices and phone numbers just before synthesis (Pipecat <code>text_transforms</code>), in Hindi or English style to match the sentence. Original text stays in history/logs so evals still grade what the model really said.</div></details>
+
+<h3>D. AI design</h3>
+
+<details><summary>Is this RAG or an agent? What's the difference here?</summary><div class="a">It's an agent (LLM + function calling in a loop). RAG is one tool inside it (<code>answer_faq</code>). Booking tools are deterministic function calls; FAQ is retrieval; the LLM just orchestrates and phrases replies.</div></details>
+
+<details><summary>Why function calling instead of an intent classifier + slot-filling dialogue manager?</summary><div class="a"><span class="pill w">reasoning</span> An LLM handles free-form Hinglish, corrections ("nahi, parso") and multi-turn context without hand-written intents. Tool JSON schemas with enums act as the structured slot-filling layer. The risk (the model drifting) is bounded because code validates every tool input and enforces rules.</div></details>
+
+<details><summary>How do you evaluate the AI?</summary><div class="a">35 golden Hinglish/Hindi/English conversations graded automatically on tool calls, required facts, language match, sentence limit and no hallucination. Pass rate trajectory 24% → 86%. Each real call failure becomes a new case. There's also an STT sample test with real recordings and a latency report per stage.</div></details>
+
+<details><summary>Why does the bot confirm before booking, and what counts as confirmation?</summary><div class="a">It's a safety rule: mis-heard names or times are common in speech. The bot reads back service, date and time and books on any clear yes ("haan", "theek hai", "confirm kar do", "book kar do"). Barge-in or misunderstandings are caught at the read-back instead of silently compounding.</div></details>
+
+<details><summary>Why limit replies to two sentences?</summary><div class="a">Phone callers lose patience and long TTS adds latency. It's enforced by the prompt and measured in evals (<code>count_sentences</code>); the tool returns only 3 <code>suggested</code> slots for the same reason.</div></details>
+
+<details><summary>Why did you turn off the model's reasoning?</summary><div class="a">Nothing here needs multi-step reasoning (tool selection, short replies), and the default "low" reasoning added hidden latency and billed tokens. The API only disables it with an explicit <code>null</code>, which I found by reading the docs, not by guessing.</div></details>
+
+<h3>E. Scaling, product and business</h3>
+
+<details><summary>How would you scale to many clinics?</summary><div class="a">Make clinic config per-tenant (multiple <code>clinic.yaml</code>s or a DB table keyed by the dialled number from Twilio's <code>To</code>), move to Postgres with row/exclusion constraints, run multiple stateless server instances behind a load balancer (move <code>Agent</code> sessions and the busy cache to Redis), per-tenant WhatsApp templates and calendars, and a durable queue. Currently it's single-tenant by design.</div></details>
+
+<details><summary>What does it cost per call?</summary><div class="a">Not formally computed in the repo. Costs come from Sarvam STT (per audio second), LLM (per token; usage is logged per turn) and TTS (per character), plus Twilio minutes and WhatsApp template messages. A <code>DAILY_BUDGET_INR</code> setting exists for a spend alert (planned). I'd quote the measured token counts from the turn logs plus current provider price lists instead of inventing a number.</div></details>
+
+<details><summary>What would you improve next?</summary><div class="a">1) Fix latency (re-measure, regional model, streaming TTS, semantic end-of-turn). 2) Owner dashboard. 3) Real Indian number and pilot. 4) DB-level uniqueness for slots. 5) Spend guard using logged token usage. 6) Multi-tenant support. 7) Better handling of anonymous caller ID.</div></details>
+
+<details><summary>What are the known limitations?</summary><div class="a">Latency over target; Sarvam API variability; barge-in can be triggered by cough/noise since it fires on VAD start; a reschedule overlapping its own old slot can be wrongly rejected due to freebusy; the Calendar block can be stale up to 3 minutes; the busy cache is per-process (browser dev runner doesn't refresh it); clinic name is baked into WhatsApp templates; heuristic language detection; SQLite single-writer.</div></details>
+
+<details><summary>How did you build it? (process)</summary><div class="a">A phased plan (<code>BUILD_PLAN.md</code>) worked one task at a time with a status board: booking engine first (no AI), then the text agent, RAG, browser voice, latency hardening, WhatsApp, Calendar, real phone. Every task had tests first or alongside, decisions were logged in <code>architecture.md</code>, and the work used AI-assisted development (Claude Code) with a <code>CLAUDE.md</code> rulebook (e.g. never change golden eval expectations just to pass). Be ready to say what you personally understand and can modify, since interviewers will probe.</div></details>
+
+<details><summary>Walk me through what happens when someone cancels an appointment.</summary><div class="a">Caller says "appointment cancel kar do" → LLM calls <code>cancel_appointment()</code> (no args; phone injected) → <code>booking.cancel(phone)</code> finds the caller's next confirmed appointment, sets status to cancelled, enqueues a cancellation row for WhatsApp and a delete row for Calendar, commits → the tool returns <code>{ok:true}</code> → LLM confirms in one or two sentences → within a minute the scheduler sends the WhatsApp "cancelled" template and deletes the Calendar event (already-gone counts as deleted).</div></details>
+
+<details><summary>What is a "frame" in Pipecat?</summary><div class="a">A typed message flowing through the pipeline: audio frames, transcription frames, text frames, control frames (start/end of LLM response), and system frames (interruption, VAD events). Each processor handles the frame types it cares about and pushes the rest on. System frames bypass the normal queue, which caused one subtle test race I documented.</div></details>
+
+<details><summary>Explain mu-law 8 kHz and why it matters.</summary><div class="a">Phone networks carry 8 kHz mu-law (G.711) audio. Twilio streams that format; Pipecat's serializer converts to/from PCM for VAD/STT/TTS. Lower bandwidth means worse STT accuracy than studio audio, which is why the plan includes a phone-quality STT recheck (8.9, not yet done).</div></details>
+
+<details><summary>Explain the saade/paune/sava logic.</summary><div class="a">Hindi time idioms: "sava X" = X:15, "saade X" = X:30, "paune X" = (X-1):45. <code>timeparse</code> maps these via regex; <code>speech.py</code> does the reverse for TTS so 17:30 is spoken "saade paanch baje".</div></details>
+
+</div>
+
+<!-- ============================================================ -->
+<h2 class="sec" id="cheat">23. Cheat sheet: numbers and names to remember</h2>
+<table>
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>STT / LLM / TTS</td><td><code>saaras:v4</code> (codemix) / <code>sarvam-105b</code> / <code>bulbul:v3</code> voice <code>shreya</code></td></tr>
+<tr><td>VAD</td><td>Silero, <code>stop_secs</code> = 0.7 s</td></tr>
+<tr><td>Max tool rounds per turn</td><td>4</td></tr>
+<tr><td>Filler threshold</td><td>0.7 s</td></tr>
+<tr><td>Silence reprompt / goodbye</td><td>5 s / another 5 s</td></tr>
+<tr><td>LLM timeout / retries</td><td>15 s / 1</td></tr>
+<tr><td>FAQ similarity threshold</td><td>0.565</td></tr>
+<tr><td>Embedding model</td><td><code>paraphrase-multilingual-MiniLM-L12-v2</code></td></tr>
+<tr><td>Clinic hours / lunch / off / grid</td><td>10:00-20:00 / 14:00-15:00 / Sunday / 15 min</td></tr>
+<tr><td>Services</td><td>consultation 15 m ₹200, cleaning 30 m ₹500, filling 45 m ₹1500, root canal 60 m ₹4000, whitening 45 m ₹3000</td></tr>
+<tr><td>Booking window</td><td>30 days</td></tr>
+<tr><td>Reminder window</td><td>3 hours before the appointment</td></tr>
+<tr><td>Scheduler</td><td>reminders+WhatsApp 60 s, Calendar outbox 60 s, busy refresh 180 s</td></tr>
+<tr><td>Outbox attempts</td><td>3 (and 3 inner HTTP tries, up to 9 total)</td></tr>
+<tr><td>Eval pass rate</td><td>86% (30/35) at Phase 5</td></tr>
+<tr><td>Latency (Phase 5)</td><td>p50 ≈ 3.7 s, p95 ≈ 33 s (bad-night); target 2 s / 3 s</td></tr>
+<tr><td>Tests</td><td>~367 test functions, offline, ~26 s</td></tr>
+<tr><td>Budget</td><td>₹500-800 total</td></tr>
+<tr><td>Pipecat version</td><td>1.15.0</td></tr>
+</table>
+<p class="lead">Generated from the repository state on 2026-11-20. If you change the code, re-check any number here against <code>docs/BUILD_PLAN.md</code> and the reports in <code>reports/</code>.</p>
+</main>
+</div>
+<script>
+(function(){
+  var items=[].slice.call(document.querySelectorAll('#qa-list details'));
+  var q=document.getElementById('q');
+  q.addEventListener('input',function(){
+    var t=q.value.toLowerCase().trim();
+    items.forEach(function(d){d.style.display=(!t||d.textContent.toLowerCase().indexOf(t)>-1)?'':'none';if(t&&d.style.display==='')d.open=true;});
+  });
+  document.getElementById('open').onclick=function(){items.forEach(function(d){d.open=true});};
+  document.getElementById('close').onclick=function(){items.forEach(function(d){d.open=false});};
+  document.getElementById('theme').onclick=function(){
+    var r=document.documentElement,cur=r.getAttribute('data-theme');
+    var dark=cur?cur==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;
+    r.setAttribute('data-theme',dark?'light':'dark');
+  };
+})();
+</script>
+</body>
+</html>
