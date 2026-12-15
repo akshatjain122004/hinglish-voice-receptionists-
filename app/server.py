@@ -47,13 +47,7 @@ def _build_calendar_client() -> calendar_sync.CalendarClient | None:
     functions below skip their work rather than erroring, the same way an
     unconfigured WhatsApp token just means `send_template` never gets
     called, not a startup failure."""
-    settings = get_settings()
-    if not (settings.google_service_account_json and settings.google_calendar_id):
-        return None
-    return calendar_sync.GoogleCalendarClient(
-        service_account_file=settings.google_service_account_json,
-        calendar_id=settings.google_calendar_id,
-    )
+    return calendar_sync.build_client()
 
 
 async def run_calendar_outbox_tick() -> None:
@@ -64,12 +58,7 @@ async def run_calendar_outbox_tick() -> None:
     it does the WhatsApp tick - a shared tick would have made
     `tests/integration/test_reminder_tick.py` place a real Calendar API call
     using this machine's real configured credentials."""
-    client = _build_calendar_client()
-    if client is None:
-        return
-    sender = calendar_sync.build_outbox_sender(client)
-    with get_session() as session:
-        await outbox.send_pending(session, sender=sender, channel="calendar")
+    await calendar_sync.flush_calendar_outbox()
 
 
 async def run_calendar_busy_refresh_tick(*, now: datetime | None = None) -> None:

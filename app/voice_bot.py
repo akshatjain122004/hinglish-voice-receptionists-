@@ -56,7 +56,7 @@ from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams
 from pipecat.workers.runner import WorkerRunner
 
-from app import twilio_calls
+from app import calendar_sync, twilio_calls
 from app.agent import Agent, SarvamLLMClient, fallback_message
 from app.booking import IST, InvalidBookingError, clinic_phone, is_clinic_open, normalize_phone
 from app.config import get_settings
@@ -164,6 +164,42 @@ def should_forward_to_human(
         and bool(call_data.call_id)
         and is_clinic_open(now)
     )
+
+
+# Tools whose success changes an appointment, so `app.booking` has just queued
+# a "calendar" outbox row for it.
+CALENDAR_SYNC_TOOLS = {"book_appointment", "cancel_appointment", "reschedule_appointment"}
+
+
+def should_sync_calendar_now(name: str, result: dict[str, Any]) -> bool:
+    """Only a *successful* book/cancel/reschedule queued a Calendar change."""
+    return name in CALENDAR_SYNC_TOOLS and result.get("ok") is True
+
+
+async def _sync_calendar_quietly() -> None:
+    """Never raises: the appointment is already saved (CLAUDE.md rule 4), and
+    a row that didn't go out stays `pending` for `app.server`'s 60s tick."""
+    try:
+        await calendar_sync.flush_calendar_outbox()
+    except Exception:  # noqa: BLE001 - a background sync must never crash a call
+        logger.exception("Immediate Google Calendar sync failed; the server tick will retry")
+
+
+def schedule_calendar_sync(
+    name: str, result: dict[str, Any], *, tasks: set[asyncio.Task]
+) -> asyncio.Task | None:
+    """Send a just-made booking change to Google Calendar right away, in the
+    background - found 2026-12-15: with only `scripts/run_voice_bot.py`
+    running, nothing flushed the calendar outbox at all, and even with the
+    server up it could take up to its 60s tick. Not awaited, so the caller
+    never waits on Google. `tasks` holds a reference until the task finishes
+    (asyncio keeps only weak references to running tasks)."""
+    if not should_sync_calendar_now(name, result):
+        return None
+    task = asyncio.create_task(_sync_calendar_quietly())
+    tasks.add(task)
+    task.add_done_callback(tasks.discard)
+    return task
 
 
 def caller_phone_from_call_data(call_data: CallData | None) -> str | None:
@@ -688,12 +724,17 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments) -> Non
         if runner is not None:
             await runner.cancel()
 
+    background_tasks: set[asyncio.Task] = set()
+
     def on_tool_call(name: str, arguments: dict[str, Any], result: dict[str, Any]) -> None:
         """BUILD_PLAN 8.6: `transfer_to_human` always logs a `CallbackRequest`
         (the 5.9 take-a-message flow) on its own - this only adds the live
         forward, during clinic hours, on a real Twilio call. Fired as a
         background task: `on_tool_call` runs synchronously inside
-        `Agent.handle_turn()`, which must not block on a REST call."""
+        `Agent.handle_turn()`, which must not block on a REST call. A
+        successful booking change also kicks off an immediate Calendar sync,
+        in the background for the same reason."""
+        schedule_calendar_sync(name, result, tasks=background_tasks)
         if should_forward_to_human(name, result, runner_args.call_data, now=datetime.now(IST)):
             call_logger.end(outcome="transferred")
             assert runner_args.call_data is not None  # guaranteed by should_forward_to_human

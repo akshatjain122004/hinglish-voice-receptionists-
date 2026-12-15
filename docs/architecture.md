@@ -483,3 +483,19 @@ Design choices and discoveries worth remembering, added as phases progress.
   testing, fail-open rather than erroring. Not a production bug (Phase 9 deploys one process handling
   both), but worth remembering if a future session is confused about why a hand-blocked slot still shows
   up as free while testing in the browser.
+- **2026-12-15: a booking change now syncs to Google Calendar immediately, not only on the 60s tick.**
+  Found testing the browser bot on Linux: a booking sat in the outbox with 0 attempts, because the same
+  per-process split as the note above meant nothing in `scripts/run_voice_bot.py`'s process ever flushed
+  the "calendar" channel - and even with the server up, a change could wait up to a minute. Now
+  `voice_bot.on_tool_call` calls `schedule_calendar_sync()`, which starts `calendar_sync.
+  flush_calendar_outbox()` as a background task after a *successful* book/cancel/reschedule. Not
+  awaited, so the call never waits on Google, and errors are only logged (rule 4): a row that didn't go
+  out stays `pending` and `app.server`'s tick, which now calls the same function, retries it. **Why a
+  lock:** `outbox.send_pending` reads all pending rows, awaits each Calendar call, and only marks rows
+  `sent` at the end, so two overlapping flushes (tick + immediate sync, or a book then a quick cancel)
+  would both create the event. `flush_calendar_outbox` holds a module-level `asyncio.Lock`
+  (`tests/integration/test_calendar_sync_now.py` fails with 2 events without it). The lock is
+  per-process: fine in a deployment, where `/ws/twilio` runs inside `app.server`'s process, but the dev
+  setup of a separate `run_voice_bot.py` *plus* a separate uvicorn can still overlap. Running only the
+  voice bot avoids that. The busy-time cache gap in the note above is unchanged - this only fixes
+  writes, not reads.

@@ -26,6 +26,8 @@ from typing import Protocol, runtime_checkable
 
 from loguru import logger
 
+from app import outbox
+from app.config import get_settings
 from app.db import Appointment, NotificationOutbox, get_session
 
 CALENDAR_SCOPES = ["https://www.googleapis.com/auth/calendar"]
@@ -200,3 +202,40 @@ def build_outbox_sender(
             session.commit()
 
     return sender
+
+
+# One flush at a time per process. `outbox.send_pending` reads every pending
+# row, awaits the Calendar call, and only marks rows `sent` at the end, so two
+# overlapping flushes (the server's 60s tick and a just-booked call's
+# immediate sync, or a book quickly followed by a cancel) would both create
+# the same event. A phone call runs inside `app.server`'s own process, so this
+# lock covers both triggers in a deployment; only the dev setup of a separate
+# `scripts/run_voice_bot.py` *plus* a separate uvicorn can still overlap.
+_flush_lock = asyncio.Lock()
+
+
+def build_client() -> CalendarClient | None:
+    """None when Google Calendar isn't configured - the flush then skips,
+    the same way `app.server`'s ticks always have."""
+    settings = get_settings()
+    if not (settings.google_service_account_json and settings.google_calendar_id):
+        return None
+    return GoogleCalendarClient(
+        service_account_file=settings.google_service_account_json,
+        calendar_id=settings.google_calendar_id,
+    )
+
+
+async def flush_calendar_outbox() -> None:
+    """Send every pending "calendar" outbox row to Google Calendar. Shared by
+    `app.server`'s periodic tick and `app.voice_bot.schedule_calendar_sync`
+    (the immediate sync after a booking), so both go through `_flush_lock`."""
+    async with _flush_lock:
+        # Building the client reads the key file and builds the API client -
+        # blocking work, kept off the event loop the voice pipeline runs on.
+        client = await asyncio.to_thread(build_client)
+        if client is None:
+            return
+        sender = build_outbox_sender(client)
+        with get_session() as session:
+            await outbox.send_pending(session, sender=sender, channel="calendar")
