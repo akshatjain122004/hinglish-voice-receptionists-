@@ -490,3 +490,40 @@
     max_sentences: 2
     must_not_hallucinate: true
     notes: "Weekday name and period both given in English (Friday evening), service and the rest of the sentence in Hinglish."
+
+- id: booking_calendar_date_hindi_001
+  category: booking
+  language: hindi
+  turns:
+    - "मुझे tooth cleaning के लिए appointment book करना है।"
+    - "17 नवंबर।"
+    - "शाम साढ़े पांच बजे।"
+    - "मेरा नाम अक्षत है।"
+    - "हाँ, कन्फर्म कर दो।"
+  expected:
+    tool_calls:
+      - tool: check_slots
+        args: { service: cleaning }
+      - tool: book_appointment
+        args: { service: cleaning }
+    max_sentences: 2
+    must_not_hallucinate: true
+    notes: "Real failure, 2026-12-15 browser call: the STT wrote the date in Devanagari ('17 दिसंबर') and check_slots couldn't parse it, so the bot asked the caller to repeat the date in English. Dates moved to November to sit inside the booking window from EVAL_NOW."
+
+- id: booking_calendar_date_english_001
+  category: booking
+  language: english
+  turns:
+    - "I want to book a cleaning on 17 November."
+    - "5:30 pm please."
+    - "My name is Akshat."
+    - "Yes, confirm it."
+  expected:
+    tool_calls:
+      - tool: check_slots
+        args: { service: cleaning }
+      - tool: book_appointment
+        args: { service: cleaning }
+    max_sentences: 2
+    must_not_hallucinate: true
+    notes: "Real failure, 2026-12-15 browser call: '17 December' (day + month, English) wasn't parsed either - the parser only knew relative days and weekdays - so the bot fell back to 'I'll confirm with staff'."
